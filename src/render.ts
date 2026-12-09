@@ -11,7 +11,23 @@ export type RenderOptions = {
     instructionTools?: boolean;
     /** Version of the generated package. Default 0.1.0. */
     version?: string;
+    /**
+     * Programs exposed by the server, by name. Default: the main program and all `additionalPrograms`
+     * (e.g. SPL Token + Associated Token). The first one is the main program.
+     */
+    programs?: string[];
 };
+
+/** The programs a server exposes: main first, then the others, filtered by `options.programs`. */
+export function exposedPrograms(root: any, options: RenderOptions = {}): any[] {
+    const all = [root.program, ...(root.additionalPrograms ?? [])];
+    if (!options.programs?.length) return all;
+    return options.programs.map(name => {
+        const p = all.find((x: any) => x.name === name);
+        if (!p) throw new Error(`No program "${name}" in this IDL. Available: ${all.map((x: any) => x.name).join(', ')}`);
+        return p;
+    });
+}
 
 const kebab = (s: string) =>
     s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/[_\s]+/g, '-').toLowerCase();
@@ -22,24 +38,31 @@ const template = (name: string) => readFileSync(new URL(name, templateDir), 'utf
 
 /** MCP tool definitions (name, description, JSON Schema input) for a Codama root node. */
 export function getToolDefinitions(root: any, options: RenderOptions = {}) {
-    const program = root.program;
-    const accountNames = (program.accounts ?? []).map((a: any) => a.name);
-    const instructionNames = (program.instructions ?? []).map((i: any) => i.name);
-    const pname = program.name;
+    const programs = exposedPrograms(root, options);
+    const main = programs[0];
+    const multi = programs.length > 1;
+    const programNames = programs.map((p: any) => p.name);
+    const accountNames = [...new Set(programs.flatMap((p: any) => (p.accounts ?? []).map((a: any) => a.name)))];
+    const instructionNames = [...new Set(programs.flatMap((p: any) => (p.instructions ?? []).map((i: any) => i.name)))];
+    const pname = multi ? `${main.name} (+ ${programNames.slice(1).join(', ')})` : main.name;
+    const programProp: Record<string, JsonSchema> = multi
+        ? { program: { type: 'string', enum: programNames, description: `program name (default ${main.name})` } }
+        : {};
     const tools: { name: string; description: string; inputSchema: JsonSchema }[] = [
         {
             name: 'describe_program',
-            description: `List the instructions (with accounts and arguments), account types, defined types and errors of the ${pname} program.`,
-            inputSchema: { type: 'object', properties: {} },
+            description: `List the instructions (with accounts and arguments), account types, defined types and errors of the ${pname} program${multi ? 's' : ''}.`,
+            inputSchema: { type: 'object', properties: { ...programProp } },
         },
         {
             name: 'fetch_account',
-            description: `Fetch an on-chain account by address and decode it with the ${pname} IDL. The account type is detected from its discriminator unless given.`,
+            description: `Fetch an on-chain account by address and decode it with the ${pname} IDL. ${multi ? 'The program is picked from the account owner; the' : 'The'} account type is detected from its discriminator unless given.`,
             inputSchema: {
                 type: 'object',
                 properties: {
                     address: { type: 'string', description: 'base58 account address' },
                     ...(accountNames.length ? { accountType: { type: 'string', enum: accountNames, description: 'force the account type' } } : {}),
+                    ...programProp,
                 },
                 required: ['address'],
             },
@@ -53,6 +76,7 @@ export function getToolDefinitions(root: any, options: RenderOptions = {}) {
                 type: 'object',
                 properties: {
                     accountType: { type: 'string', enum: accountNames },
+                    ...programProp,
                     where: { type: 'object', description: 'field name → value equality filters (fixed-offset fields only)', additionalProperties: true },
                     memcmp: {
                         type: 'array',
@@ -65,30 +89,45 @@ export function getToolDefinitions(root: any, options: RenderOptions = {}) {
             },
         });
     if (instructionNames.length) {
+        const ixItem: JsonSchema = {
+            type: 'object',
+            properties: {
+                ...programProp,
+                instruction: { type: 'string', enum: instructionNames },
+                accounts: { type: 'object', additionalProperties: { type: 'string' }, description: 'account name → base58 address' },
+                args: { type: 'object', additionalProperties: true, description: 'argument name → value' },
+                remainingAccounts: commonTxProps().remainingAccounts,
+            },
+            required: ['instruction'],
+        };
         tools.push({
             name: 'build_transaction',
-            description: `Build an UNSIGNED transaction for any ${pname} instruction and simulate it (sigVerify off). Returns base64 for the user's wallet to sign. Use describe_program for accounts and arguments.`,
+            description:
+                `Build an UNSIGNED transaction for one ${pname} instruction, or several in order (\`instructions\`${multi ? ', mixing programs' : ''}), ` +
+                `with optional priority fee and compute-unit limit, and simulate it (sigVerify off). Returns base64 for the user's wallet to sign. Use describe_program for accounts and arguments.`,
             inputSchema: {
                 type: 'object',
                 properties: {
-                    instruction: { type: 'string', enum: instructionNames },
+                    ...ixItem.properties,
                     ...commonTxProps(),
-                    accounts: { type: 'object', additionalProperties: { type: 'string' }, description: 'account name → base58 address' },
-                    args: { type: 'object', additionalProperties: true, description: 'argument name → value' },
+                    instructions: { type: 'array', minItems: 1, maxItems: 16, items: ixItem, description: 'several instructions in one transaction, executed in order (instead of instruction/accounts/args)' },
                 },
-                required: ['instruction', 'feePayer'],
+                required: ['feePayer'],
             },
         });
     }
-    const instructionTools: Record<string, string> = {};
+    const instructionTools: Record<string, { program: string; instruction: string }> = {};
     if (options.instructionTools !== false) {
-        for (const ix of program.instructions ?? []) {
-            const name = `ix_${snake(ix.name)}`.slice(0, 64);
-            instructionTools[name] = ix.name;
-            tools.push({ name, description: instructionDescription(ix, pname), inputSchema: instructionSchema(ix, program) });
+        for (const [pi, program] of programs.entries()) {
+            for (const ix of program.instructions ?? []) {
+                const name = (pi === 0 ? `ix_${snake(ix.name)}` : `ix_${snake(program.name)}_${snake(ix.name)}`).slice(0, 64);
+                if (name in instructionTools) continue;
+                instructionTools[name] = { program: program.name, instruction: ix.name };
+                tools.push({ name, description: instructionDescription(ix, program.name), inputSchema: instructionSchema(ix, program) });
+            }
         }
     }
-    return { tools, instructionTools };
+    return { tools, instructionTools, programs: programNames };
 }
 
 function commonTxProps(): Record<string, JsonSchema> {
@@ -102,6 +141,14 @@ function commonTxProps(): Record<string, JsonSchema> {
                 properties: { address: { type: 'string' }, isWritable: { type: 'boolean' }, isSigner: { type: 'boolean' } },
                 required: ['address'],
             },
+        },
+        computeUnitPrice: {
+            anyOf: [{ type: 'integer', minimum: 0 }, { type: 'string', pattern: '^(auto|[0-9]+)$' }],
+            description: 'priority fee in micro-lamports per compute unit, or "auto" (75th percentile of recent fees on the writable accounts)',
+        },
+        computeUnitLimit: {
+            anyOf: [{ type: 'integer', minimum: 1, maximum: 1400000 }, { type: 'string', enum: ['auto'] }],
+            description: 'compute unit limit, or "auto" (units consumed in simulation + 10%); default "auto" when a priority fee is set',
         },
     };
 }
@@ -146,10 +193,13 @@ function instructionSchema(ix: any, program: any): JsonSchema {
 
 /** Pure render: Codama root node → RenderMap of the generated MCP server project. */
 export function getRenderMap(root: any, options: RenderOptions = {}): RenderMap<{ content: string }> {
-    const program = root.program;
+    const { tools, instructionTools, programs } = getToolDefinitions(root, options);
+    const exposed = exposedPrograms(root, options);
+    const program = exposed[0];
+    if (program !== root.program) root = { ...root, program, additionalPrograms: [root.program, ...(root.additionalPrograms ?? [])].filter((p: any) => p !== program) };
+    const others = exposed.slice(1);
     const packageName = options.packageName ?? `${kebab(program.name)}-mcp`;
     const version = options.version ?? '0.1.0';
-    const { tools, instructionTools } = getToolDefinitions(root, options);
     const pkg = {
         name: packageName,
         version,
@@ -185,15 +235,18 @@ export function getRenderMap(root: any, options: RenderOptions = {}): RenderMap<
     const toolsTs =
         `// Generated by codama-mcp from the ${program.name} IDL. Do not edit: regenerate.\n` +
         `export const TOOLS = ${JSON.stringify(tools, null, 2)} as const;\n\n` +
-        `export const INSTRUCTION_TOOLS: Record<string, string> = ${JSON.stringify(instructionTools, null, 2)};\n`;
+        `export const PROGRAMS = ${JSON.stringify(programs)} as const;\n\n` +
+        `export const INSTRUCTION_TOOLS: Record<string, { program: string; instruction: string }> = ${JSON.stringify(instructionTools, null, 2)};\n`;
     const server = template('server.ts')
         .replaceAll('__PROGRAM_NAME__', program.name)
         .replaceAll('__PROGRAM_ADDRESS__', program.publicKey)
+        .replaceAll('__OTHER_PROGRAMS__', others.length ? ` and ${others.map((p: any) => `${p.name} (${p.publicKey})`).join(', ')}` : '')
         .replaceAll('__SERVER_NAME__', packageName)
         .replaceAll('__SERVER_VERSION__', version);
     const readme = template('GENERATED_README.md')
         .replaceAll('__PROGRAM_NAME__', program.name)
         .replaceAll('__PROGRAM_ADDRESS__', program.publicKey)
+        .replaceAll('__OTHER_PROGRAMS__', others.length ? ` and ${others.map((p: any) => `**${p.name}** (\`${p.publicKey}\`)`).join(', ')}` : '')
         .replaceAll('__PACKAGE__', packageName)
         .replaceAll('__TOOL_COUNT__', String(tools.length))
         .replaceAll('__TOOL_LIST__', tools.map(t => `- \`${t.name}\``).join('\n'));

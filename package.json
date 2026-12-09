@@ -1,6 +1,6 @@
 {
   "name": "codama-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Generate a ready-to-run MCP server (Model Context Protocol) for any Solana program from its Codama or Anchor IDL.",
   "license": "MIT",
   "author": "ArvtekEarn",
@@ -17,7 +17,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --import tsx --test test/*.test.mjs",
-    "test:offline": "npm run build && CODAMA_MCP_OFFLINE=1 node --import tsx --test test/*.test.mjs"
+    "test:offline": "npm run build && CODAMA_MCP_OFFLINE=1 node --import tsx --test test/*.test.mjs",
+    "test:e2e": "npm run build && node --import tsx --test test/e2e.test.mjs",
+    "validator": "scripts/test-validator.sh",
+    "demo": "npm run build && node --import tsx scripts/demo.mjs"
   },
   "keywords": [
     "solana",

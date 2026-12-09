@@ -17,3 +17,21 @@ export function loadRootNode(idl: any, programName?: string): any {
     if (!chosen) throw new Error(`No program "${programName}" in this IDL. Available: ${all.map((p: any) => p.name).join(', ')}`);
     return { ...root, program: chosen, additionalPrograms: all.filter((p: any) => p !== chosen) };
 }
+
+/**
+ * Merge several IDLs into one root node: the first one's main program stays the main program, every other
+ * program (main or additional, from any IDL) becomes an additional program. Programs are de-duplicated by address.
+ * Used to put e.g. Meteora DLMM + SPL Token in one MCP server.
+ */
+export function mergeRootNodes(roots: any[]): any {
+    if (!roots.length) throw new Error('No IDL given');
+    const [first, ...rest] = roots;
+    const seen = new Set<string>([first.program.publicKey]);
+    const additional: any[] = [];
+    for (const p of [...(first.additionalPrograms ?? []), ...rest.flatMap(r => [r.program, ...(r.additionalPrograms ?? [])])]) {
+        if (seen.has(p.publicKey)) continue;
+        seen.add(p.publicKey);
+        additional.push(p);
+    }
+    return { ...first, additionalPrograms: additional };
+}

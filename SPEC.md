@@ -22,7 +22,7 @@ returns a `RenderMap` like `@codama/renderers-js`) plus a CLI.
   `optionalAccountStrategy`; remaining accounts; simulateTransaction with sigVerify false + replaceRecentBlockhash;
   custom errors mapped to the IDL's error names.
 - Codecs from `@codama/dynamic-codecs` (no per-type code generation needed, so any IDL the Codama spec covers works).
-- Tests on real IDLs, e2e against devnet. MIT.
+- Tests on real IDLs, e2e on a local solana-test-validator (CI), multi-program servers, multi-instruction txs with compute budget. MIT.
 
 ## Out of scope (v1)
 - Holding or using keys, signing, sending transactions. (By design, never.)

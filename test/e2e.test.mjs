@@ -1,67 +1,175 @@
-// End-to-end: generate servers, start them over stdio with the official MCP SDK client, talk to Solana devnet.
-// Skipped when CODAMA_MCP_OFFLINE=1. RPC: SOLANA_RPC_URL (default https://api.devnet.solana.com).
+// End-to-end: generate servers, start them over stdio with the official MCP SDK client, talk to a real Solana
+// validator: by default a local solana-test-validator started by scripts/test-validator.sh (CI does this).
+// Skipped when CODAMA_MCP_OFFLINE=1. RPC: SOLANA_RPC_URL (default http://127.0.0.1:8899).
+// The test itself (never the server) signs some of the returned transactions with throwaway keys and sends them,
+// to prove the unsigned transactions are valid as built.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { visit } from '@codama/visitors-core';
-import { loadRootNode, renderVisitor } from '../dist/index.js';
+import { generateKeyPairSigner, getBase64Encoder, getTransactionDecoder, signTransaction, getBase64EncodedWireTransaction } from '@solana/kit';
+import { loadRootNode, mergeRootNodes, renderVisitor } from '../dist/index.js';
 import { startServer, call, rpc, PKG_ROOT } from './e2e-helpers.mjs';
 
 const offline = process.env.CODAMA_MCP_OFFLINE === '1';
-const gen = name => {
+const SOL = 'So11111111111111111111111111111111111111112';
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const idl = name => loadRootNode(JSON.parse(readFileSync(join(PKG_ROOT, 'test/fixtures', name + '.json'), 'utf8')));
+const gen = (name, root) => {
     const dir = mkdtempSync(join(tmpdir(), `codama-mcp-${name}-`));
-    visit(loadRootNode(JSON.parse(readFileSync(join(PKG_ROOT, 'test/fixtures', name + '.json'), 'utf8'))), renderVisitor(dir));
+    visit(root, renderVisitor(dir));
     return dir;
 };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clients = {};
+let payer;
+
+async function fundedSigner() {
+    const s = await generateKeyPairSigner();
+    const sig = await rpc('requestAirdrop', [s.address, 2_000_000_000]);
+    for (let i = 0; i < 60; i++) {
+        const st = (await rpc('getSignatureStatuses', [[sig]])).value[0];
+        if (st?.confirmationStatus === 'confirmed' || st?.confirmationStatus === 'finalized') return s;
+        await sleep(500);
+    }
+    throw new Error('airdrop not confirmed');
+}
+
+/** Sign a server-built unsigned transaction with throwaway test keys and send it; wait for confirmation. */
+async function signAndSend(b64, signers) {
+    const tx = getTransactionDecoder().decode(getBase64Encoder().encode(b64));
+    const signed = await signTransaction(signers.map(s => s.keyPair), tx);
+    const sig = await rpc('sendTransaction', [getBase64EncodedWireTransaction(signed), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
+    for (let i = 0; i < 60; i++) {
+        const st = (await rpc('getSignatureStatuses', [[sig]])).value[0];
+        if (st?.confirmationStatus === 'confirmed' || st?.confirmationStatus === 'finalized') {
+            assert.equal(st.err, null, JSON.stringify(st.err));
+            return sig;
+        }
+        await sleep(500);
+    }
+    throw new Error('transaction not confirmed');
+}
+
 before(async () => {
     if (offline) return;
-    for (const n of ['system', 'token', 'anchor-dlmm']) clients[n] = await startServer(gen(n));
+    // Two servers only (keeps memory low next to the validator): System + SPL Token + Associated Token in one,
+    // Meteora DLMM (Anchor) in the other.
+    clients.dlmm = await startServer(gen('dlmm', idl('anchor-dlmm')));
+    clients.multi = await startServer(gen('multi', mergeRootNodes([idl('system'), idl('token')])));
+    payer = await fundedSigner();
 });
 after(async () => {
     for (const c of Object.values(clients)) await c.close();
 });
 
-test('system: list tools, build + simulate an unsigned SOL transfer', { skip: offline }, async () => {
-    const c = clients.system;
+test('system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it', { skip: offline }, async () => {
+    const c = clients.multi;
     const { tools } = await c.listTools();
-    assert.equal(tools.length, 18);
+    assert.equal(tools.length, 4 + 14 + 28 + 3); // generic + System + Token + Associated Token instructions
     const info = await call(c, 'describe_program', {});
     assert.equal(info.address, '11111111111111111111111111111111');
-    // A funded devnet address that exists for sure: a validator identity.
-    const payer = (await rpc('getVoteAccounts', [])).current[0].nodePubkey;
-    const r = await call(c, 'ix_transfer_sol', { feePayer: payer, accounts: { source: payer, destination: '11111111111111111111111111111112' }, args: { amount: '1000' } });
+    assert.deepEqual(info.otherPrograms.map(p => p.name), ['token', 'associatedToken']);
+    const dest = (await generateKeyPairSigner()).address;
+    const r = await call(c, 'ix_transfer_sol', { feePayer: payer.address, accounts: { source: payer.address, destination: dest }, args: { amount: '1000000' } });
     assert.equal(r.unsigned, true);
     assert.equal(r.simulation.err, null, JSON.stringify(r.simulation));
     assert.ok(r.simulation.logs.some(l => l.includes('success')));
     const raw = Buffer.from(r.transactionBase64, 'base64');
     assert.equal(raw[0], 1); // one signature slot
     assert.ok(raw.subarray(1, 65).every(b => b === 0)); // ... left empty: never signed
+    await signAndSend(r.transactionBase64, [payer]);
+    assert.equal(Number((await rpc('getBalance', [dest, { commitment: 'confirmed' }])).value), 1_000_000);
 });
 
-test('token: fetch and decode the devnet USDC mint', { skip: offline }, async () => {
-    const r = await call(clients.token, 'fetch_account', { address: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU' });
+test('priority fee + CU limit from simulation on a real validator', { skip: offline }, async () => {
+    const r = await call(clients.multi, 'ix_transfer_sol', {
+        feePayer: payer.address,
+        computeUnitPrice: 'auto',
+        accounts: { source: payer.address, destination: SOL },
+        args: { amount: 1 },
+    });
+    assert.equal(r.simulation.err, null, JSON.stringify(r.simulation));
+    assert.equal(r.computeBudget.limitSource, 'auto: units consumed in simulation + 10%');
+    assert.ok(r.computeBudget.computeUnitLimit > 150 && r.computeBudget.computeUnitLimit < 5000, String(r.computeBudget.computeUnitLimit));
+    assert.ok(r.simulation.unitsConsumed <= r.computeBudget.computeUnitLimit);
+    assert.match(r.computeBudget.priceSource, /75th percentile/);
+    const fixed = await call(clients.multi, 'build_transaction', {
+        instruction: 'transferSol', feePayer: payer.address, computeUnitPrice: 2_000_000, computeUnitLimit: 1000,
+        accounts: { source: payer.address, destination: SOL }, args: { amount: 1 },
+    });
+    assert.equal(fixed.simulation.err, null);
+    assert.equal(fixed.estimatedFeeLamports, String(5000 + 2000));
+});
+
+test('multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction', { skip: offline }, async () => {
+    const c = clients.multi;
+    const mint = await generateKeyPairSigner();
+    const rent = await rpc('getMinimumBalanceForRentExemption', [82]);
+    const r = await call(c, 'build_transaction', {
+        feePayer: payer.address,
+        computeUnitPrice: 1000,
+        instructions: [
+            { program: 'system', instruction: 'createAccount', accounts: { newAccount: mint.address }, args: { lamports: rent, space: 82, programAddress: TOKEN } },
+            { program: 'token', instruction: 'initializeMint2', accounts: { mint: mint.address }, args: { decimals: 6, mintAuthority: payer.address, freezeAuthority: null } },
+            { program: 'associatedToken', instruction: 'createAssociatedTokenIdempotent', accounts: { owner: payer.address, mint: mint.address } },
+            { program: 'token', instruction: 'mintTo', accounts: { mint: mint.address, token: '__ATA__', mintAuthority: payer.address }, args: { amount: '1234500' } },
+        ],
+    }).catch(e => e);
+    // The ATA address is derived by the server in instruction 3; first ask for it, then use it in mintTo.
+    const ata = (await call(c, 'build_transaction', { feePayer: payer.address, program: 'associatedToken', instruction: 'createAssociatedTokenIdempotent', accounts: { owner: payer.address, mint: mint.address }, simulate: false })).resolvedAccounts.ata;
+    assert.ok(r instanceof Error); // '__ATA__' is not an address: errors name the instruction
+    assert.match(r.message, /instructions\[3\] \(token\.mintTo\)/);
+    const tx = await call(c, 'build_transaction', {
+        feePayer: payer.address,
+        computeUnitPrice: 1000,
+        instructions: [
+            { program: 'system', instruction: 'createAccount', accounts: { newAccount: mint.address }, args: { lamports: rent, space: 82, programAddress: TOKEN } },
+            { program: 'token', instruction: 'initializeMint2', accounts: { mint: mint.address }, args: { decimals: 6, mintAuthority: payer.address, freezeAuthority: null } },
+            { program: 'associatedToken', instruction: 'createAssociatedTokenIdempotent', accounts: { owner: payer.address, mint: mint.address } },
+            { program: 'token', instruction: 'mintTo', accounts: { mint: mint.address, token: ata, mintAuthority: payer.address }, args: { amount: '1234500' } },
+        ],
+    });
+    assert.equal(tx.simulation.err, null, JSON.stringify(tx.simulation, null, 1));
+    assert.equal(tx.instructions.length, 4);
+    assert.ok(tx.requiredSigners.some(s => s.includes(mint.address)));
+    assert.ok(tx.computeBudget.computeUnitLimit < 200_000);
+    await signAndSend(tx.transactionBase64, [payer, mint]);
+    const acc = await call(c, 'fetch_account', { address: ata });
+    assert.equal(acc.accountType, 'token');
+    assert.equal(acc.data.amount, '1234500');
+    assert.equal(acc.data.mint, mint.address);
+    const m = await call(c, 'fetch_account', { address: mint.address });
+    assert.equal(m.accountType, 'mint');
+    assert.equal(m.data.supply, '1234500');
+});
+
+test('token: fetch and decode the USDC mint (mainnet copy loaded in the validator)', { skip: offline }, async () => {
+    const r = await call(clients.multi, 'fetch_account', { address: USDC });
     assert.equal(r.accountType, 'mint');
     assert.equal(r.data.decimals, 6);
     assert.equal(r.data.isInitialized, true);
 });
 
 test('anchor (Meteora DLMM): find + filter + decode lbPair accounts', { skip: offline }, async () => {
-    const c = clients['anchor-dlmm'];
-    const r = await call(c, 'find_accounts', { accountType: 'lbPair', limit: 1 });
-    assert.ok(r.total > 0);
+    const c = clients.dlmm;
+    const r = await call(c, 'find_accounts', { accountType: 'lbPair', limit: 10 });
+    assert.ok(r.total >= 3, String(r.total));
     const pair = r.accounts[0];
     const one = await call(c, 'fetch_account', { address: pair.address });
     assert.equal(one.accountType, 'lbPair');
-    const filtered = await call(c, 'find_accounts', { accountType: 'lbPair', where: { tokenXMint: pair.data.tokenXMint }, limit: 50 });
-    assert.ok(filtered.total >= 1 && filtered.total <= r.total);
-    assert.ok(filtered.accounts.every(a => a.data.tokenXMint === pair.data.tokenXMint));
+    const filtered = await call(c, 'find_accounts', { accountType: 'lbPair', where: { tokenXMint: SOL, tokenYMint: USDC }, limit: 50 });
+    assert.ok(filtered.total >= 3 && filtered.total <= r.total);
+    assert.ok(filtered.accounts.every(a => a.data.tokenXMint === SOL && a.data.tokenYMint === USDC));
+    const none = await call(c, 'find_accounts', { accountType: 'lbPair', where: { tokenYMint: SOL }, limit: 5 });
+    assert.equal(none.total, 0);
 });
 
 test('errors come back as MCP tool errors, not crashes', { skip: offline }, async () => {
-    const res = await clients.system.callTool({ name: 'ix_transfer_sol', arguments: { feePayer: '11111111111111111111111111111112', accounts: {}, args: { amount: 1 } } });
+    const res = await clients.multi.callTool({ name: 'ix_transfer_sol', arguments: { feePayer: '11111111111111111111111111111112', accounts: {}, args: { amount: 1 } } });
     assert.equal(res.isError, true);
     assert.match(res.content[0].text, /Missing accounts/);
 });

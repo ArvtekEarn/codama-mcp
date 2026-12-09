@@ -12,7 +12,7 @@ import { getNodeCodecVisitor, getValueNodeVisitor } from '@codama/dynamic-codecs
 import { LinkableDictionary, NodeStack, getRecordLinkablesVisitor, visit } from '@codama/visitors-core';
 import {
     address,
-    appendTransactionMessageInstruction,
+    appendTransactionMessageInstructions,
     compileTransaction,
     createSolanaRpc,
     createTransactionMessage,
@@ -55,12 +55,17 @@ export class ProgramRuntime {
     readonly rpc: ReturnType<typeof createSolanaRpc>;
     private readonly linkables = new LinkableDictionary();
 
-    constructor(root: any, opts: { rpcUrl?: string; programAddress?: string } = {}) {
+    constructor(
+        root: any,
+        opts: { rpcUrl?: string; programAddress?: string; programName?: string; rpc?: ReturnType<typeof createSolanaRpc> } = {},
+    ) {
         this.root = root;
-        this.program = root.program;
+        const all = [root.program, ...(root.additionalPrograms ?? [])];
+        this.program = opts.programName ? all.find((p: any) => p.name === opts.programName) : root.program;
+        if (!this.program) throw new Error(`No program "${opts.programName}" in this IDL. Available: ${all.map((p: any) => p.name).join(', ')}`);
         this.programAddress = opts.programAddress || this.program.publicKey;
         this.rpcUrl = opts.rpcUrl || 'https://api.devnet.solana.com';
-        this.rpc = createSolanaRpc(this.rpcUrl);
+        this.rpc = opts.rpc ?? createSolanaRpc(this.rpcUrl);
         visit(root, getRecordLinkablesVisitor(this.linkables));
     }
 
@@ -278,8 +283,12 @@ export class ProgramRuntime {
 
     async fetchAccount(addr: string, accountType?: string) {
         const res: any = await this.rpc.getAccountInfo(address(addr), { encoding: 'base64' }).send();
-        if (!res.value) return { address: addr, exists: false };
-        const v = res.value;
+        return this.decodeFetched(addr, res.value, accountType);
+    }
+
+    /** Decode a getAccountInfo (base64) value with this program's IDL. */
+    decodeFetched(addr: string, v: any, accountType?: string) {
+        if (!v) return { address: addr, exists: false };
         const data = new Uint8Array(Buffer.from(v.data[0], 'base64'));
         const base = { address: addr, exists: true, owner: v.owner, lamports: v.lamports, executable: v.executable, dataLength: data.length };
         if (v.owner !== this.programAddress) {
@@ -346,10 +355,14 @@ export class ProgramRuntime {
     }
 
     private async derivePda(pdaValue: any, ctx: ResolveCtx): Promise<string> {
-        const pda =
-            pdaValue.pda.kind === 'pdaLinkNode'
-                ? (this.program.pdas ?? []).find((p: any) => p.name === pdaValue.pda.name)
-                : pdaValue.pda;
+        let pda = pdaValue.pda;
+        let ownerAddress = this.programAddress;
+        if (pda.kind === 'pdaLinkNode') {
+            const progs = [this.program, this.root.program, ...(this.root.additionalPrograms ?? [])];
+            const owner = pda.program ? progs.find((p: any) => p.name === pda.program.name) : this.program;
+            if (owner && owner !== this.program) ownerAddress = owner.publicKey;
+            pda = (owner?.pdas ?? []).find((p: any) => p.name === pdaValue.pda.name);
+        }
         if (!pda) throw new Error(`Unknown PDA ${pdaValue.pda.name}`);
         const seeds: Uint8Array[] = [];
         for (const s of pda.seeds ?? []) {
@@ -362,7 +375,7 @@ export class ProgramRuntime {
                 seeds.push(await this.resolveSeedValue(s.type, given.value, ctx));
             }
         }
-        let programAddress = pda.programId ?? this.programAddress;
+        let programAddress = pda.programId ?? ownerAddress;
         if (pdaValue.programId) {
             const p = pdaValue.programId;
             if (p.kind === 'publicKeyValueNode') programAddress = p.publicKey;
@@ -406,13 +419,7 @@ export class ProgramRuntime {
         return value;
     }
 
-    async buildInstruction(input: {
-        instruction: string;
-        feePayer: string;
-        accounts?: Record<string, string>;
-        args?: Record<string, unknown>;
-        remainingAccounts?: { address: string; isWritable?: boolean; isSigner?: boolean }[];
-    }) {
+    async buildInstruction(input: BuildInstructionInput) {
         const ix = this.instructionNode(input.instruction);
         const ctx: ResolveCtx = { ix, given: input.accounts ?? {}, args: input.args ?? {}, feePayer: input.feePayer, resolved: {}, defaulted: [] };
 
@@ -465,37 +472,12 @@ export class ProgramRuntime {
         };
     }
 
-    /** Build an UNSIGNED transaction and (optionally) simulate it without signature checks. */
-    async buildTransaction(input: Parameters<ProgramRuntime['buildInstruction']>[0] & { simulate?: boolean }) {
-        const built = await this.buildInstruction(input);
-        const { value: latestBlockhash } = await this.rpc.getLatestBlockhash().send();
-        const message = pipe(
-            createTransactionMessage({ version: 0 }),
-            m => setTransactionMessageFeePayer(address(input.feePayer), m),
-            m => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, m),
-            m => appendTransactionMessageInstruction(built.instruction as any, m),
-        );
-        const tx = compileTransaction(message as any);
-        const transactionBase64 = getBase64EncodedWireTransaction(tx);
-        let simulation: any = undefined;
-        if (input.simulate !== false) {
-            const sim: any = await this.rpc
-                .simulateTransaction(transactionBase64, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true })
-                .send();
-            simulation = { err: sim.value.err, logs: sim.value.logs, unitsConsumed: sim.value.unitsConsumed };
-            if (sim.value.err) simulation.hint = this.explainError(sim.value.err);
-        }
-        return {
-            instruction: input.instruction,
-            transactionBase64,
-            unsigned: true,
-            requiredSigners: built.requiredSigners,
-            resolvedAccounts: built.resolvedAccounts,
-            defaultedAccounts: built.defaultedAccounts,
-            dataBase64: Buffer.from(built.instruction.data).toString('base64'),
-            simulation,
-            note: 'Unsigned transaction. Sign it in your own wallet; this server never holds keys.',
-        };
+    /** Build an UNSIGNED transaction for one instruction of this program and simulate it. */
+    async buildTransaction(input: BuildInstructionInput & TxOptions) {
+        return new McpRuntime(this.root, { rpc: this.rpc, rpcUrl: this.rpcUrl, programAddress: this.programAddress, programs: [this.program.name] }).buildTransaction({
+            ...input,
+            program: this.program.name,
+        });
     }
 
     explainError(err: any): string | undefined {
@@ -503,6 +485,226 @@ export class ProgramRuntime {
         if (custom === undefined) return undefined;
         const e = (this.program.errors ?? []).find((x: any) => Number(x.code) === Number(custom));
         return e ? `${e.name} (${e.code}): ${e.message}` : `Custom program error ${custom}`;
+    }
+}
+
+export type BuildInstructionInput = {
+    instruction: string;
+    feePayer: string;
+    accounts?: Record<string, string>;
+    args?: Record<string, unknown>;
+    remainingAccounts?: { address: string; isWritable?: boolean; isSigner?: boolean }[];
+};
+
+export type TxOptions = {
+    /** simulate with sigVerify=false (default true) */
+    simulate?: boolean;
+    /** priority fee in micro-lamports per compute unit, or "auto" (75th percentile of recent fees on the writable accounts) */
+    computeUnitPrice?: number | string;
+    /** compute unit limit, or "auto" (simulate, then units consumed + 10%). Default: "auto" when a price is set. */
+    computeUnitLimit?: number | string;
+};
+
+export type TxInstructionInput = Omit<BuildInstructionInput, 'feePayer'> & { program?: string };
+
+export const COMPUTE_BUDGET_PROGRAM = 'ComputeBudget111111111111111111111111111111';
+export const MAX_COMPUTE_UNITS = 1_400_000;
+
+/** ComputeBudget SetComputeUnitLimit (discriminator 2, u32 LE). */
+export function setComputeUnitLimitInstruction(units: number) {
+    const data = new Uint8Array(5);
+    data[0] = 2;
+    new DataView(data.buffer).setUint32(1, units, true);
+    return { programAddress: address(COMPUTE_BUDGET_PROGRAM), accounts: [], data };
+}
+
+/** ComputeBudget SetComputeUnitPrice (discriminator 3, u64 LE micro-lamports). */
+export function setComputeUnitPriceInstruction(microLamports: bigint) {
+    const data = new Uint8Array(9);
+    data[0] = 3;
+    new DataView(data.buffer).setBigUint64(1, microLamports, true);
+    return { programAddress: address(COMPUTE_BUDGET_PROGRAM), accounts: [], data };
+}
+
+/**
+ * All the programs of an IDL (main + additionalPrograms, or a chosen subset) behind one MCP server:
+ * one RPC client, account decoding by owner, and transactions mixing instructions of several programs
+ * with compute-budget instructions (priority fee, CU limit from simulation).
+ */
+export class McpRuntime {
+    readonly root: any;
+    readonly rpcUrl: string;
+    readonly rpc: ReturnType<typeof createSolanaRpc>;
+    readonly runtimes: ProgramRuntime[];
+    readonly main: ProgramRuntime;
+
+    constructor(
+        root: any,
+        opts: { rpcUrl?: string; programAddress?: string; programs?: string[]; rpc?: ReturnType<typeof createSolanaRpc> } = {},
+    ) {
+        this.root = root;
+        this.rpcUrl = opts.rpcUrl || 'https://api.devnet.solana.com';
+        this.rpc = opts.rpc ?? createSolanaRpc(this.rpcUrl);
+        const all = [root.program, ...(root.additionalPrograms ?? [])].map((p: any) => p.name);
+        const names = opts.programs?.length ? opts.programs : all;
+        this.runtimes = names.map((name, i) =>
+            new ProgramRuntime(root, {
+                programName: name,
+                rpc: this.rpc,
+                rpcUrl: this.rpcUrl,
+                // PROGRAM_ADDRESS overrides the main program only
+                programAddress: i === 0 ? opts.programAddress : undefined,
+            }),
+        );
+        this.main = this.runtimes[0];
+    }
+
+    get(program?: string): ProgramRuntime {
+        if (!program) return this.main;
+        const rt = this.runtimes.find(r => r.program.name === program || r.program.name === camel(program) || r.programAddress === program);
+        if (!rt) throw new Error(`Unknown program "${program}". Known: ${this.runtimes.map(r => r.program.name).join(', ')}`);
+        return rt;
+    }
+
+    describe(program?: string) {
+        const d: any = this.get(program).describe();
+        if (this.runtimes.length > 1)
+            d.otherPrograms = this.runtimes
+                .filter(r => r.program.name !== d.program)
+                .map(r => ({ name: r.program.name, address: r.programAddress, instructions: (r.program.instructions ?? []).length, accounts: (r.program.accounts ?? []).length }));
+        return d;
+    }
+
+    async fetchAccount(addr: string, accountType?: string, program?: string) {
+        const res: any = await this.rpc.getAccountInfo(address(addr), { encoding: 'base64' }).send();
+        let rt: ProgramRuntime | undefined;
+        if (program) rt = this.get(program);
+        else if (res.value) rt = this.runtimes.find(r => r.programAddress === res.value.owner);
+        if (!rt && accountType) rt = this.runtimes.find(r => (r.program.accounts ?? []).some((a: any) => a.name === accountType || a.name === camel(accountType)));
+        return (rt ?? this.main).decodeFetched(addr, res.value, accountType);
+    }
+
+    async findAccounts(input: Parameters<ProgramRuntime['findAccounts']>[0] & { program?: string }) {
+        const rt = input.program
+            ? this.get(input.program)
+            : this.runtimes.find(r => (r.program.accounts ?? []).some((a: any) => a.name === input.accountType || a.name === camel(input.accountType))) ?? this.main;
+        return { program: rt.program.name, ...(await rt.findAccounts(input)) };
+    }
+
+    /**
+     * Build an UNSIGNED v0 transaction from one instruction (`instruction`, `accounts`, `args`) or several
+     * (`instructions: [{ program, instruction, accounts, args }]`, executed in order), add compute-budget
+     * instructions if asked, and simulate it (sigVerify off).
+     */
+    async buildTransaction(input: Partial<BuildInstructionInput> & TxOptions & { feePayer: string; program?: string; instructions?: TxInstructionInput[] }) {
+        if (!input.feePayer) throw new Error('feePayer is required');
+        const list: TxInstructionInput[] = input.instructions?.length
+            ? input.instructions
+            : input.instruction
+              ? [{ program: input.program, instruction: input.instruction, accounts: input.accounts, args: input.args, remainingAccounts: input.remainingAccounts }]
+              : [];
+        if (!list.length) throw new Error('Give "instruction" (one) or "instructions" (several).');
+        const built: any[] = [];
+        for (const [i, item] of list.entries()) {
+            const rt = this.get(item.program ?? input.program);
+            try {
+                const b = await rt.buildInstruction({ ...item, feePayer: input.feePayer });
+                built.push({ rt, item, ...b });
+            } catch (e: any) {
+                throw new Error(list.length > 1 ? `instructions[${i}] (${rt.program.name}.${item.instruction}): ${e?.message ?? e}` : (e?.message ?? String(e)));
+            }
+        }
+
+        // Priority fee.
+        let price: bigint | undefined;
+        let priceSource: string | undefined;
+        if (input.computeUnitPrice === 'auto') {
+            const writable = [...new Set(built.flatMap(b => b.instruction.accounts.filter((m: any) => m.role === AccountRole.WRITABLE || m.role === AccountRole.WRITABLE_SIGNER).map((m: any) => String(m.address))))].slice(0, 128);
+            const fees: any[] = await (this.rpc as any).getRecentPrioritizationFees(writable.map(a => address(a))).send();
+            const values = fees.map(f => BigInt(f.prioritizationFee)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+            price = values.length ? values[Math.min(values.length - 1, Math.floor(values.length * 0.75))] : 0n;
+            priceSource = `75th percentile of getRecentPrioritizationFees over ${values.length} slots for ${writable.length} writable accounts`;
+        } else if (input.computeUnitPrice !== undefined && input.computeUnitPrice !== null && input.computeUnitPrice !== '') {
+            price = BigInt(input.computeUnitPrice);
+            priceSource = 'given';
+        }
+        const limitIn = input.computeUnitLimit ?? (price !== undefined ? 'auto' : undefined);
+        const autoLimit = limitIn === 'auto';
+        let limit: number | undefined = autoLimit ? MAX_COMPUTE_UNITS : limitIn !== undefined ? Number(limitIn) : undefined;
+        if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_COMPUTE_UNITS))
+            throw new Error(`computeUnitLimit must be an integer in 1..${MAX_COMPUTE_UNITS} or "auto"`);
+
+        const { value: latestBlockhash } = await this.rpc.getLatestBlockhash().send();
+        const compile = (cuLimit: number | undefined) => {
+            const ixs: any[] = [];
+            if (cuLimit !== undefined) ixs.push(setComputeUnitLimitInstruction(cuLimit));
+            if (price !== undefined) ixs.push(setComputeUnitPriceInstruction(price));
+            ixs.push(...built.map(b => b.instruction));
+            const message = pipe(
+                createTransactionMessage({ version: 0 }),
+                m => setTransactionMessageFeePayer(address(input.feePayer), m),
+                m => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, m),
+                m => appendTransactionMessageInstructions(ixs, m),
+            );
+            const tx: any = compileTransaction(message as any);
+            return { tx, base64: getBase64EncodedWireTransaction(tx) };
+        };
+        const simulate = async (b64: string) => {
+            const sim: any = await this.rpc.simulateTransaction(b64 as any, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true }).send();
+            const out: any = { err: sim.value.err, logs: sim.value.logs, unitsConsumed: sim.value.unitsConsumed };
+            if (sim.value.err) out.hint = this.explainError(sim.value.err, built.length + (limit !== undefined ? 1 : 0) + (price !== undefined ? 1 : 0), built);
+            return out;
+        };
+
+        let compiled = compile(limit);
+        let simulation: any = undefined;
+        if (autoLimit) {
+            const first = await simulate(compiled.base64);
+            if (first.err) simulation = first; // keep the generous limit; the error is what matters
+            else {
+                limit = Math.min(MAX_COMPUTE_UNITS, Math.ceil(Number(first.unitsConsumed) * 1.1) + 300);
+                compiled = compile(limit);
+            }
+        }
+        if (!simulation && input.simulate !== false) simulation = await simulate(compiled.base64);
+
+        const signatures = Object.keys(compiled.tx.signatures).length;
+        const priorityFeeLamports = price !== undefined ? (price * BigInt(limit ?? 200_000 * built.length) + 999_999n) / 1_000_000n : 0n;
+        const perIx = built.map(b => ({
+            program: b.rt.program.name,
+            instruction: b.item.instruction,
+            resolvedAccounts: b.resolvedAccounts,
+            defaultedAccounts: b.defaultedAccounts,
+            dataBase64: Buffer.from(b.instruction.data).toString('base64'),
+        }));
+        return {
+            ...(list.length === 1 ? { instruction: list[0].instruction, resolvedAccounts: perIx[0].resolvedAccounts, defaultedAccounts: perIx[0].defaultedAccounts, dataBase64: perIx[0].dataBase64 } : {}),
+            instructions: perIx,
+            transactionBase64: compiled.base64,
+            unsigned: true,
+            requiredSigners: [...new Set([`feePayer=${input.feePayer}`, ...built.flatMap(b => b.requiredSigners)])],
+            computeBudget: {
+                computeUnitLimit: limit ?? null,
+                limitSource: autoLimit ? (simulation?.err ? 'auto (simulation failed: kept max)' : 'auto: units consumed in simulation + 10%') : limit !== undefined ? 'given' : 'none (runtime default)',
+                computeUnitPriceMicroLamports: price ?? null,
+                priceSource: priceSource ?? 'none',
+            },
+            estimatedFeeLamports: (BigInt(signatures) * 5000n + priorityFeeLamports).toString(),
+            simulation,
+            note: 'Unsigned transaction. Sign it in your own wallet; this server never holds keys.',
+        };
+    }
+
+    /** Map a simulation error to the IDL error of the program whose instruction failed. */
+    explainError(err: any, _count: number, built: any[]): string | undefined {
+        const ixErr = err?.InstructionError;
+        if (!ixErr) return undefined;
+        const offset = (built.length < _count ? _count - built.length : 0);
+        const b = built[Number(ixErr[0]) - offset];
+        if (!b) return ixErr[1]?.Custom !== undefined ? `Compute budget instruction failed (Custom ${ixErr[1].Custom})` : undefined;
+        const where = `instruction ${Number(ixErr[0])} (${b.rt.program.name}.${b.item.instruction})`;
+        const hint = b.rt.explainError(err);
+        return hint ? `${where}: ${hint}` : `${where} failed: ${toJson(ixErr[1], 0)}`;
     }
 }
 

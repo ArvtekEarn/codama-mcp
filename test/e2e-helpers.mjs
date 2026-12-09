@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const RPC = process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com';
+export const RPC = process.env.SOLANA_RPC_URL || 'http://127.0.0.1:8899';
 
 /** Start a generated server (via tsx, using this package's node_modules) and connect an MCP client. */
 export async function startServer(dir) {

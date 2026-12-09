@@ -1,0 +1,68 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * *' # nightly e2e: catches new Agave / Codama / kit releases
+  workflow_dispatch:
+
+permissions:
+  contents: write # only to publish job results to the ci-results branch
+
+jobs:
+  offline:
+    name: offline tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:offline 2>&1 | tee test-output.txt; exit ${PIPESTATUS[0]}
+      - name: publish result
+        if: always()
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+        run: bash tools/ci_publish.sh "offline-node${{ matrix.node }}" "${{ job.status }}" test-output.txt
+
+  e2e:
+    name: e2e (solana-test-validator)
+    runs-on: ubuntu-latest
+    env:
+      AGAVE_VERSION: v2.3.13
+      SOLANA_RPC_URL: http://127.0.0.1:8899
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: cache Agave CLI
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/solana/install
+          key: agave-${{ env.AGAVE_VERSION }}-${{ runner.os }}
+      - name: install Agave CLI (solana-test-validator)
+        run: |
+          if [ ! -x ~/.local/share/solana/install/active_release/bin/solana-test-validator ]; then
+            sh -c "$(curl -sSfL https://release.anza.xyz/${AGAVE_VERSION}/install)"
+          fi
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - run: solana-test-validator --version
+      - run: npm ci
+      - name: start validator (preloaded with USDC mint + 3 Meteora DLMM pairs from mainnet)
+        run: scripts/test-validator.sh "$RUNNER_TEMP/ledger"
+      - run: npm run test:e2e 2>&1 | tee test-output.txt; exit ${PIPESTATUS[0]}
+      - name: validator log on failure
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/ledger.log" || true
+      - name: publish result
+        if: always()
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+        run: bash tools/ci_publish.sh e2e "${{ job.status }}" test-output.txt

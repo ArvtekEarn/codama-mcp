@@ -15,8 +15,8 @@ import { PKG_ROOT } from './e2e-helpers.mjs';
 const fixture = name => JSON.parse(readFileSync(join(PKG_ROOT, 'test/fixtures', name + '.json'), 'utf8'));
 const FIXTURES = {
     system: { ix: 14, accounts: 1 },
-    token: { ix: 28, accounts: 3 },
-    'token-2022': { ix: 100, accounts: 3 },
+    token: { ix: 28, accounts: 3, extraIx: 3 }, // + associatedToken
+    'token-2022': { ix: 100, accounts: 3, extraIx: 3 },
     'anchor-dlmm': { ix: 76, accounts: 12 },
     'anchor-squads-v4': { ix: 36, accounts: 9 },
 };
@@ -30,8 +30,9 @@ for (const [name, expected] of Object.entries(FIXTURES)) {
         for (const f of ['package.json', 'tsconfig.json', 'idl.json', 'src/index.ts', 'src/runtime.ts', 'src/tools.ts', 'README.md'])
             assert.ok(map.has(f), `missing ${f}`);
         const { tools, instructionTools } = getToolDefinitions(root);
-        assert.equal(tools.length, 4 + expected.ix);
-        assert.equal(Object.keys(instructionTools).length, expected.ix);
+        const ixCount = expected.ix + (expected.extraIx ?? 0);
+        assert.equal(tools.length, 4 + ixCount);
+        assert.equal(Object.keys(instructionTools).length, ixCount);
         const names = new Set();
         for (const t of tools) {
             assert.match(t.name, /^[a-zA-Z0-9_-]{1,64}$/);
