@@ -48,5 +48,13 @@
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ArvtekEarn/codama-mcp.git"
+  },
+  "homepage": "https://github.com/ArvtekEarn/codama-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/ArvtekEarn/codama-mcp/issues"
   }
 }
