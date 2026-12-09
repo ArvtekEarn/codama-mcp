@@ -6,32 +6,32 @@
 > codama-mcp@0.2.0 build
 > tsc -p tsconfig.json
 
-﹣ system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it (0.826817ms) # SKIP
-﹣ priority fee + CU limit from simulation on a real validator (0.17508ms) # SKIP
-﹣ multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction (0.150865ms) # SKIP
-﹣ token: fetch and decode the USDC mint (mainnet copy loaded in the validator) (0.160963ms) # SKIP
-﹣ anchor (Meteora DLMM): find + filter + decode lbPair accounts (0.214134ms) # SKIP
-﹣ errors come back as MCP tool errors, not crashes (0.146556ms) # SKIP
-✔ multi-program: the SPL Token IDL gives one server for Token + Associated Token (7.401004ms)
-✔ multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server (429.836422ms)
-✔ multi-program: generated multi-program server type-checks (1667.669278ms)
-✔ runtime picks the program by account owner and by account type (16.423687ms)
-✔ compute budget instruction encoding (0.59983ms)
-✔ multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation (59.944456ms)
-✔ priority fee "auto" uses the 75th percentile of recent fees on the writable accounts (9.216226ms)
-✔ no compute budget asked: no compute budget instruction; errors name the failing instruction (23.225664ms)
-✔ renders a server for system (5.195049ms)
-✔ renders a server for token (4.364573ms)
-✔ renders a server for token-2022 (11.425245ms)
-✔ renders a server for anchor-dlmm (246.954702ms)
-✔ renders a server for anchor-squads-v4 (77.528418ms)
-✔ --no-instruction-tools keeps only the generic tools (1.466944ms)
-✔ instruction schema: transferSol (0.63718ms)
-✔ JSON schema of option/enum/struct (0.290417ms)
-✔ renderVisitor writes a project that type-checks (1050.733281ms)
-✔ runtime encodes system transferSol data (7.212659ms)
-✔ runtime resolves defaults: identity, publicKey, and an ATA PDA (31.783981ms)
-✔ runtime: Anchor discriminator filter and decode round trip (297.263315ms)
+﹣ system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it (0.819059ms) # SKIP
+﹣ priority fee + CU limit from simulation on a real validator (0.176153ms) # SKIP
+﹣ multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction (0.140758ms) # SKIP
+﹣ token: fetch and decode the USDC mint (mainnet copy loaded in the validator) (0.169077ms) # SKIP
+﹣ anchor (Meteora DLMM): find + filter + decode lbPair accounts (0.250829ms) # SKIP
+﹣ errors come back as MCP tool errors, not crashes (0.13308ms) # SKIP
+✔ multi-program: the SPL Token IDL gives one server for Token + Associated Token (7.63375ms)
+✔ multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server (378.453127ms)
+✔ multi-program: generated multi-program server type-checks (1745.967276ms)
+✔ runtime picks the program by account owner and by account type (40.314337ms)
+✔ compute budget instruction encoding (1.034676ms)
+✔ multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation (97.526835ms)
+✔ priority fee "auto" uses the 75th percentile of recent fees on the writable accounts (8.931477ms)
+✔ no compute budget asked: no compute budget instruction; errors name the failing instruction (32.52801ms)
+✔ renders a server for system (4.591405ms)
+✔ renders a server for token (3.776762ms)
+✔ renders a server for token-2022 (9.791483ms)
+✔ renders a server for anchor-dlmm (221.122173ms)
+✔ renders a server for anchor-squads-v4 (72.568537ms)
+✔ --no-instruction-tools keeps only the generic tools (1.480813ms)
+✔ instruction schema: transferSol (0.647268ms)
+✔ JSON schema of option/enum/struct (0.268765ms)
+✔ renderVisitor writes a project that type-checks (951.006883ms)
+✔ runtime encodes system transferSol data (6.68233ms)
+✔ runtime resolves defaults: identity, publicKey, and an ATA PDA (24.299251ms)
+✔ runtime: Anchor discriminator filter and decode round trip (281.674159ms)
 ℹ tests 26
 ℹ suites 0
 ℹ pass 20
@@ -39,4 +39,4 @@
 ℹ cancelled 0
 ℹ skipped 6
 ℹ todo 0
-ℹ duration_ms 6361.264039
+ℹ duration_ms 6231.565802
