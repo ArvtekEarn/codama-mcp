@@ -1,23 +1,47 @@
 name: publish
-# Publishes to npm when a v* tag is pushed. Needs the NPM_TOKEN secret (org or repo).
+# Publishes to npm when a v* tag is pushed, with npm trusted publishing (OIDC): no npm token.
+# npmjs.com -> package -> Settings -> Trusted publisher must name: ArvtekEarn / <this repo> / publish.yml
+# (this file's name; renaming it breaks publishing). "Allow npm publish" must be ticked there.
+# Docs: https://docs.npmjs.com/trusted-publishers
+# Manual run (Actions -> publish -> Run workflow) is a dry run unless dry_run is unticked.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (npm publish --dry-run, nothing is published)'
+        type: boolean
+        default: true
 permissions:
   contents: read
-  id-token: write
+  id-token: write  # required for OIDC trusted publishing and provenance
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest  # trusted publishing works only on GitHub-hosted runners
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: Ensure npm >= 11.5.1 (needed for trusted publishing)
+        run: |
+          v="$(npm --version)"
+          echo "npm $v"
+          if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$v"; then
+            npm install -g npm@11
+            npm --version
+          fi
       - run: npm ci
       - run: npm run build
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish (dry run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: npm publish --dry-run --provenance --access public
+      - name: Publish
+        if: github.event_name == 'push' || !inputs.dry_run
+        run: npm publish --provenance --access public
+        # Fallback if trusted publishing ever fails: uncomment the two lines below
+        # (needs the NPM_TOKEN org secret, a granular token that bypasses 2FA).
+        # env:
+        #   NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
