@@ -1,0 +1,174 @@
+
+> codama-mcp@0.2.0 test:offline
+> npm run build && CODAMA_MCP_OFFLINE=1 node --import tsx --test test/*.test.mjs
+
+
+> codama-mcp@0.2.0 build
+> tsc -p tsconfig.json
+
+TAP version 13
+# Subtest: system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it
+ok 1 - system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it # SKIP
+  ---
+  duration_ms: 0.668818
+  type: 'test'
+  ...
+# Subtest: priority fee + CU limit from simulation on a real validator
+ok 2 - priority fee + CU limit from simulation on a real validator # SKIP
+  ---
+  duration_ms: 0.120527
+  type: 'test'
+  ...
+# Subtest: multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction
+ok 3 - multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction # SKIP
+  ---
+  duration_ms: 0.103285
+  type: 'test'
+  ...
+# Subtest: token: fetch and decode the USDC mint (mainnet copy loaded in the validator)
+ok 4 - token: fetch and decode the USDC mint (mainnet copy loaded in the validator) # SKIP
+  ---
+  duration_ms: 0.174949
+  type: 'test'
+  ...
+# Subtest: anchor (Meteora DLMM): find + filter + decode lbPair accounts
+ok 5 - anchor (Meteora DLMM): find + filter + decode lbPair accounts # SKIP
+  ---
+  duration_ms: 0.113443
+  type: 'test'
+  ...
+# Subtest: errors come back as MCP tool errors, not crashes
+ok 6 - errors come back as MCP tool errors, not crashes # SKIP
+  ---
+  duration_ms: 0.21789
+  type: 'test'
+  ...
+# Subtest: multi-program: the SPL Token IDL gives one server for Token + Associated Token
+ok 7 - multi-program: the SPL Token IDL gives one server for Token + Associated Token
+  ---
+  duration_ms: 5.63308
+  type: 'test'
+  ...
+# Subtest: multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server
+ok 8 - multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server
+  ---
+  duration_ms: 307.054761
+  type: 'test'
+  ...
+# Subtest: multi-program: generated multi-program server type-checks
+ok 9 - multi-program: generated multi-program server type-checks
+  ---
+  duration_ms: 1107.177539
+  type: 'test'
+  ...
+# Subtest: runtime picks the program by account owner and by account type
+ok 10 - runtime picks the program by account owner and by account type
+  ---
+  duration_ms: 18.369129
+  type: 'test'
+  ...
+# Subtest: compute budget instruction encoding
+ok 11 - compute budget instruction encoding
+  ---
+  duration_ms: 0.497056
+  type: 'test'
+  ...
+# Subtest: multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation
+ok 12 - multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation
+  ---
+  duration_ms: 73.742857
+  type: 'test'
+  ...
+# Subtest: priority fee "auto" uses the 75th percentile of recent fees on the writable accounts
+ok 13 - priority fee "auto" uses the 75th percentile of recent fees on the writable accounts
+  ---
+  duration_ms: 6.832447
+  type: 'test'
+  ...
+# Subtest: no compute budget asked: no compute budget instruction; errors name the failing instruction
+ok 14 - no compute budget asked: no compute budget instruction; errors name the failing instruction
+  ---
+  duration_ms: 38.38874
+  type: 'test'
+  ...
+# Subtest: renders a server for system
+ok 15 - renders a server for system
+  ---
+  duration_ms: 4.994459
+  type: 'test'
+  ...
+# Subtest: renders a server for token
+ok 16 - renders a server for token
+  ---
+  duration_ms: 4.154048
+  type: 'test'
+  ...
+# Subtest: renders a server for token-2022
+ok 17 - renders a server for token-2022
+  ---
+  duration_ms: 16.038201
+  type: 'test'
+  ...
+# Subtest: renders a server for anchor-dlmm
+ok 18 - renders a server for anchor-dlmm
+  ---
+  duration_ms: 315.179612
+  type: 'test'
+  ...
+# Subtest: renders a server for anchor-squads-v4
+ok 19 - renders a server for anchor-squads-v4
+  ---
+  duration_ms: 121.490089
+  type: 'test'
+  ...
+# Subtest: --no-instruction-tools keeps only the generic tools
+ok 20 - --no-instruction-tools keeps only the generic tools
+  ---
+  duration_ms: 1.888494
+  type: 'test'
+  ...
+# Subtest: instruction schema: transferSol
+ok 21 - instruction schema: transferSol
+  ---
+  duration_ms: 0.952042
+  type: 'test'
+  ...
+# Subtest: JSON schema of option/enum/struct
+ok 22 - JSON schema of option/enum/struct
+  ---
+  duration_ms: 0.34494
+  type: 'test'
+  ...
+# Subtest: renderVisitor writes a project that type-checks
+ok 23 - renderVisitor writes a project that type-checks
+  ---
+  duration_ms: 1020.970897
+  type: 'test'
+  ...
+# Subtest: runtime encodes system transferSol data
+ok 24 - runtime encodes system transferSol data
+  ---
+  duration_ms: 6.929137
+  type: 'test'
+  ...
+# Subtest: runtime resolves defaults: identity, publicKey, and an ATA PDA
+ok 25 - runtime resolves defaults: identity, publicKey, and an ATA PDA
+  ---
+  duration_ms: 29.745299
+  type: 'test'
+  ...
+# Subtest: runtime: Anchor discriminator filter and decode round trip
+ok 26 - runtime: Anchor discriminator filter and decode round trip
+  ---
+  duration_ms: 280.640986
+  type: 'test'
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 6
+# todo 0
+# duration_ms 5567.803135
