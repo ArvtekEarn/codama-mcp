@@ -1,0 +1,42 @@
+
+> codama-mcp@0.2.0 test:offline
+> npm run build && CODAMA_MCP_OFFLINE=1 node --import tsx --test test/*.test.mjs
+
+
+> codama-mcp@0.2.0 build
+> tsc -p tsconfig.json
+
+﹣ system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it (0.826817ms) # SKIP
+﹣ priority fee + CU limit from simulation on a real validator (0.17508ms) # SKIP
+﹣ multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction (0.150865ms) # SKIP
+﹣ token: fetch and decode the USDC mint (mainnet copy loaded in the validator) (0.160963ms) # SKIP
+﹣ anchor (Meteora DLMM): find + filter + decode lbPair accounts (0.214134ms) # SKIP
+﹣ errors come back as MCP tool errors, not crashes (0.146556ms) # SKIP
+✔ multi-program: the SPL Token IDL gives one server for Token + Associated Token (7.401004ms)
+✔ multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server (429.836422ms)
+✔ multi-program: generated multi-program server type-checks (1667.669278ms)
+✔ runtime picks the program by account owner and by account type (16.423687ms)
+✔ compute budget instruction encoding (0.59983ms)
+✔ multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation (59.944456ms)
+✔ priority fee "auto" uses the 75th percentile of recent fees on the writable accounts (9.216226ms)
+✔ no compute budget asked: no compute budget instruction; errors name the failing instruction (23.225664ms)
+✔ renders a server for system (5.195049ms)
+✔ renders a server for token (4.364573ms)
+✔ renders a server for token-2022 (11.425245ms)
+✔ renders a server for anchor-dlmm (246.954702ms)
+✔ renders a server for anchor-squads-v4 (77.528418ms)
+✔ --no-instruction-tools keeps only the generic tools (1.466944ms)
+✔ instruction schema: transferSol (0.63718ms)
+✔ JSON schema of option/enum/struct (0.290417ms)
+✔ renderVisitor writes a project that type-checks (1050.733281ms)
+✔ runtime encodes system transferSol data (7.212659ms)
+✔ runtime resolves defaults: identity, publicKey, and an ATA PDA (31.783981ms)
+✔ runtime: Anchor discriminator filter and decode round trip (297.263315ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 6
+ℹ todo 0
+ℹ duration_ms 6361.264039
