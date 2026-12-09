@@ -3,10 +3,11 @@ name: publish
 # npmjs.com -> package -> Settings -> Trusted publisher must name: ArvtekEarn / <this repo> / publish.yml
 # (this file's name; renaming it breaks publishing). "Allow npm publish" must be ticked there.
 # Docs: https://docs.npmjs.com/trusted-publishers
-# Manual run (Actions -> publish -> Run workflow) is a dry run unless dry_run is unticked.
+# Only a v* tag push, or a manual run with dry_run unticked, publishes; anything else is a dry run.
 on:
   push:
     tags: ['v*']
+    branches: [oidc-publish]  # TEMP: CI dry-run test, removed before merge
   workflow_dispatch:
     inputs:
       dry_run:
@@ -36,10 +37,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Publish (dry run)
-        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        if: ${{ !((github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
         run: npm publish --dry-run --provenance --access public
       - name: Publish
-        if: github.event_name == 'push' || !inputs.dry_run
+        if: ${{ (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
         run: npm publish --provenance --access public
         # Fallback if trusted publishing ever fails: uncomment the two lines below
         # (needs the NPM_TOKEN org secret, a granular token that bypasses 2FA).
