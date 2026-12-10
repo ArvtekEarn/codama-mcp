@@ -1,6 +1,6 @@
 {
   "name": "codama-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Generate a ready-to-run MCP server (Model Context Protocol) for any Solana program from its Codama or Anchor IDL.",
   "license": "MIT",
   "author": "ArvtekEarn",
@@ -12,10 +12,11 @@
   "types": "dist/index.d.ts",
   "files": [
     "dist",
-    "template"
+    "template",
+    "server.json"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/sync-runtime.mjs && tsc -p tsconfig.json",
     "test": "npm run build && node --import tsx --test test/*.test.mjs",
     "test:offline": "npm run build && CODAMA_MCP_OFFLINE=1 node --import tsx --test test/*.test.mjs",
     "test:e2e": "npm run build && node --import tsx --test test/e2e.test.mjs",
@@ -29,7 +30,10 @@
     "mcp",
     "model-context-protocol",
     "ai-agent",
-    "idl"
+    "idl",
+    "token-2022",
+    "metaplex",
+    "anchor-events"
   ],
   "engines": {
     "node": ">=20"
@@ -56,5 +60,6 @@
   "homepage": "https://github.com/ArvtekEarn/codama-mcp#readme",
   "bugs": {
     "url": "https://github.com/ArvtekEarn/codama-mcp/issues"
-  }
+  },
+  "mcpName": "io.github.ArvtekEarn/codama-mcp"
 }

@@ -6,9 +6,12 @@ import { loadRootNode, mergeRootNodes } from './load.js';
 import { renderVisitor } from './render.js';
 
 const HELP = `codama-mcp <idl.json> [more-idl.json ...] [options]
+codama-mcp serve <idl.json|https://…> [more ...] [-p a,b] [--no-instruction-tools]
 
 Generate an MCP server for a Solana program from its Codama or Anchor IDL. Several IDLs (or an IDL
 with additionalPrograms) give one server exposing all their programs; the first IDL's program is the main one.
+"serve" runs that server over stdio directly, without generating a project (IDLs from paths or URLs, or
+from CODAMA_MCP_IDL, comma-separated). Env: SOLANA_RPC_URL (default devnet), PROGRAM_ADDRESS.
 
 Options:
   -o, --out <dir>          output directory (default: ./<program>-mcp)
@@ -18,8 +21,10 @@ Options:
   -h, --help
 `;
 
-function main(argv: string[]) {
+async function main(argv: string[]) {
     const args = [...argv];
+    const serveMode = args[0] === 'serve';
+    if (serveMode) args.shift();
     const idlPaths: string[] = [];
     let out: string | undefined;
     let name: string | undefined;
@@ -34,6 +39,12 @@ function main(argv: string[]) {
         else if (a === '--no-instruction-tools') instructionTools = false;
         else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`);
         else idlPaths.push(a);
+    }
+    if (serveMode) {
+        const sources = idlPaths.length ? idlPaths : String(process.env.CODAMA_MCP_IDL ?? '').split(',').map(s => s.trim()).filter(Boolean);
+        const { serve } = await import('./serve.js');
+        const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+        return serve(sources, { instructionTools, programs, version });
     }
     if (!idlPaths.length) {
         process.stderr.write(HELP);
@@ -55,9 +66,7 @@ function main(argv: string[]) {
     );
 }
 
-try {
-    main(process.argv.slice(2));
-} catch (e: any) {
+main(process.argv.slice(2)).catch((e: any) => {
     process.stderr.write(`codama-mcp: ${e?.message ?? e}\n`);
     process.exit(1);
-}
+});

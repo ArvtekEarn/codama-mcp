@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { McpRuntime, toJson } from './runtime.js';
+import { McpRuntime, callTool, toJson } from './runtime.js';
 import { TOOLS, INSTRUCTION_TOOLS, PROGRAMS } from './tools.js';
 
 const root = JSON.parse(readFileSync(new URL('../idl.json', import.meta.url), 'utf8'));
@@ -31,13 +31,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
     const name = request.params.name;
     const a: any = request.params.arguments ?? {};
     try {
-        let result: unknown;
-        if (name === 'describe_program') result = runtime.describe(a.program);
-        else if (name === 'fetch_account') result = await runtime.fetchAccount(a.address, a.accountType, a.program);
-        else if (name === 'find_accounts') result = await runtime.findAccounts(a);
-        else if (name === 'build_transaction') result = await runtime.buildTransaction(a);
-        else if (name in INSTRUCTION_TOOLS) result = await runtime.buildTransaction({ ...a, ...INSTRUCTION_TOOLS[name], instructions: undefined });
-        else throw new Error(`Unknown tool ${name}`);
+        const result = await callTool(runtime, INSTRUCTION_TOOLS, name, a);
         return { content: [{ type: 'text', text: toJson(result) }] };
     } catch (e: any) {
         return { isError: true, content: [{ type: 'text', text: `Error: ${e?.message ?? String(e)}` }] };

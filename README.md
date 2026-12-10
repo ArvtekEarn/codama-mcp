@@ -7,8 +7,12 @@ Generate a ready-to-run **MCP server** (Model Context Protocol) for any Solana p
 - fetch an account by address and **decode** it (type detected from its discriminator);
 - **find** program accounts of a type, filtered by field values (`where: { tokenXMint: "…" }`) or raw memcmp;
 - **build an unsigned transaction** for any instruction (one typed tool per instruction, plus a generic one),
-  resolve default accounts (sysvars, programs, payer/identity, PDAs), **simulate** it
-  (`sigVerify: false`, `replaceRecentBlockhash: true`) and return base64 for the user's wallet to sign.
+  resolve default accounts (sysvars, programs, payer/identity, PDAs and their bumps, Codama **conditional** defaults),
+  **simulate** it (`sigVerify: false`, `replaceRecentBlockhash: true`), decode the **events** it emits, and return
+  base64 for the user's wallet to sign;
+- **read a past transaction** (`get_transaction`): every top-level and inner instruction of the server's programs
+  decoded by name with arguments and named accounts (also inside other programs' CPIs, e.g. a Jupiter route), Anchor
+  events (`emit!` logs and `emit_cpi!`), the error mapped to the IDL, token balance changes.
 
 - put **several programs in one server** (an IDL's `additionalPrograms`, or several IDLs: `codama-mcp dlmm.json token.json`),
   and build **multi-instruction transactions** across them, with **priority fee** and **compute-unit limit from simulation**.
@@ -56,6 +60,14 @@ Add it to Claude Desktop / Claude Code:
 
 Then ask: *"Prepare a transfer of 0.001 SOL from 2UWu… to 9xQe… and show me the simulation."*
 
+## Or run it without generating anything (v0.3.0+)
+
+```sh
+SOLANA_RPC_URL=https://api.mainnet-beta.solana.com npx -y codama-mcp serve path/or/https-url/to/idl.json [more-idl.json ...]
+```
+
+Same tools, same runtime, over stdio. MCP client config: `"command": "npx", "args": ["-y", "codama-mcp", "serve", "/abs/idl.json"]`.
+
 ## Use it as a Codama renderer
 
 ```js
@@ -82,7 +94,7 @@ codama-mcp <idl.json> [more-idl.json ...] [-o out] [-n name] [-p a,b] [--no-inst
 - Every program of the IDL(s) is exposed: the main one, its `additionalPrograms` (SPL Token → Token + Associated Token),
   and the programs of any extra IDL file. The first IDL's program is the main one.
 - `-p associatedToken` (or `-p token,associatedToken`) exposes only these programs, the first as main.
-- `--no-instruction-tools` keeps 4 generic tools for programs with very many instructions.
+- `--no-instruction-tools` keeps the 5 generic tools for programs with very many instructions.
 
 ## Generated tools
 
@@ -91,7 +103,8 @@ codama-mcp <idl.json> [more-idl.json ...] [-o out] [-n name] [-p a,b] [--no-inst
 | `describe_program` | instructions (accounts, signer/writable, args), account types, defined types, errors (`program` to pick one) |
 | `fetch_account` | getAccountInfo + decode; the program is chosen from the account owner |
 | `find_accounts` | getProgramAccounts with discriminator filter + `where` field filters + raw memcmp, decoded, `limit` |
-| `build_transaction` | one instruction, or `instructions: [...]` across programs → unsigned v0 tx (base64) + simulation (logs, CU, error name from the IDL of the failing instruction) |
+| `build_transaction` | one instruction, or `instructions: [...]` across programs → unsigned v0 tx (base64) + simulation (logs, decoded events, CU, error name from the IDL of the failing instruction) |
+| `get_transaction` | a signature → decoded instructions (top-level and inner), events (Anchor `emit!` / `emit_cpi!`), IDL error, token balance changes; v0 lookup tables resolved |
 | `ix_<instruction>` / `ix_<program>_<instruction>` | one instruction, with a typed JSON Schema for its accounts and arguments |
 
 Every transaction tool takes `computeUnitPrice` (micro-lamports, or `"auto"`: 75th percentile of
@@ -102,23 +115,37 @@ Env of the generated server: `SOLANA_RPC_URL` (default devnet), `PROGRAM_ADDRESS
 
 ## Tests
 
-`npm test`: 26 tests. CI (GitHub Actions) runs the offline ones on Node 20, 22 and 24 on every push, and the e2e
-job on a local `solana-test-validator` on every push and nightly.
+`npm test`: 48 tests on **13 real public IDLs**. CI (GitHub Actions) runs the offline ones on Node 20, 22 and 24 on
+every push, and the e2e job on a local `solana-test-validator` on every push and nightly.
 
-- **Offline (20):** rendering on 5 real public IDLs (System, SPL Token, Token-2022 from `solana-program`, Meteora DLMM
-  Anchor 0.30, Squads v4 Anchor legacy), generated single- and multi-program projects type-check, instruction data
-  encoding, ATA PDA resolution, Anchor discriminators, decode round-trips, merged IDLs, compute-budget encoding, and
-  multi-instruction transactions decoded byte by byte against a stub RPC.
-- **E2E (6), real validator, via the official MCP SDK client over stdio:** `npm run validator` starts
+| IDL | Format | Source |
+|---|---|---|
+| System, SPL Token (+ Associated Token), Token-2022, Stake, Address Lookup Table, Compute Budget, Memo | Codama | `solana-program/*` |
+| Metaplex Core, Metaplex Token Metadata | Shank | `metaplex-foundation/*` |
+| Meteora DLMM, Raydium CLMM, Raydium CPMM | Anchor 0.30 | `MeteoraAg`, `raydium-io/raydium-idl` |
+| Squads v4 | Anchor legacy | `Squads-Protocol/v4` |
+
+- **Offline (40):** a server is rendered for each of the 13 IDLs (tool names, schemas, counts, events); generated
+  single- and multi-program projects type-check; `codama-mcp serve` answers over stdio; registry metadata matches the package; instruction encoding, PDA and ATA resolution, Anchor discriminators,
+  decode round-trips, merged IDLs, compute budget, multi-instruction transactions checked byte by byte against a stub RPC.
+  **Conditional defaults** on Metaplex Token Metadata with the `conditionalValueNode`s of Metaplex's own Codama config
+  (pNFT → edition + token-record PDAs, rules program when rules are given, resolver-based ones reported), **PDA bumps**
+  as argument defaults (Address Lookup Table). **`get_transaction` on two real mainnet transactions** (raw RPC answers
+  in `test/fixtures/tx/`, checkable on any explorer): a Raydium CPMM swap (SwapEvent from logs agrees with the token
+  balance changes) and a Jupiter route with v0 lookup tables through Meteora DLMM (swap decoded inside Jupiter's CPI,
+  `emit_cpi!` events) and Raydium CPMM on a Token-2022 transfer-fee mint.
+- **E2E (8), real validator, via the official MCP SDK client over stdio:** `npm run validator` starts
   `solana-test-validator` preloaded with mainnet copies of the USDC mint and 3 Meteora DLMM pairs
   (`test/validator-accounts/`), then `SOLANA_RPC_URL=http://127.0.0.1:8899 npm run test:e2e`. The servers build
-  unsigned transactions; the **test** (never the server) signs them with throwaway keys and sends them: a SOL transfer,
-  and one 6-instruction transaction (CU limit + price + System `createAccount` + Token `initializeMint2` + Associated
-  Token `createIdempotent` + Token `mintTo`) whose result is then decoded with `fetch_account`. Plus priority fee
-  `auto`, USDC mint decode, DLMM find/filter/decode, error reporting.
+  unsigned transactions; the **test** (never the server) signs them with throwaway keys and sends them: a SOL transfer;
+  a 6-instruction transaction (CU limit + price + System `createAccount` + Token `initializeMint2` + Associated Token
+  `createIdempotent` + Token `mintTo`); a **Token-2022 transfer-fee** flow (create the mint with the extension, mint,
+  `transferCheckedWithFee`, withheld fee read back, then the transfer decoded with `get_transaction`); an **Address
+  Lookup Table** created (PDA + bump defaults) and extended, then decoded. Plus priority fee `auto`, USDC mint decode,
+  DLMM find/filter/decode, error reporting.
 
 `npm run test:offline` skips the network.
 
 ## Status
 
-v0.2, prototype (private until the owner's Go). See [SPEC.md](SPEC.md) and [NEXT.md](NEXT.md). MIT © ArvtekEarn.
+v0.3. Changes: [CHANGELOG.md](CHANGELOG.md). See [SPEC.md](SPEC.md) and [NEXT.md](NEXT.md). MIT © ArvtekEarn.

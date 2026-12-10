@@ -116,6 +116,19 @@ export function getToolDefinitions(root: any, options: RenderOptions = {}) {
             },
         });
     }
+    tools.push({
+        name: 'get_transaction',
+        description: `Fetch a confirmed transaction by signature and decode it with the ${pname} IDL${multi ? 's' : ''}: every top-level and inner instruction of ${multi ? 'these programs' : 'this program'} (name, arguments, accounts by name), its events (Anchor emit!/emit_cpi!), the error mapped to the IDL, and token balance changes.`,
+        inputSchema: {
+            type: 'object',
+            properties: {
+                signature: { type: 'string', description: 'base58 transaction signature' },
+                commitment: { type: 'string', enum: ['confirmed', 'finalized'], default: 'confirmed' },
+                includeLogs: { type: 'boolean', default: false, description: 'also return the raw log messages' },
+            },
+            required: ['signature'],
+        },
+    });
     const instructionTools: Record<string, { program: string; instruction: string }> = {};
     if (options.instructionTools !== false) {
         for (const [pi, program] of programs.entries()) {
@@ -171,7 +184,7 @@ function instructionSchema(ix: any, program: any): JsonSchema {
     }
     const argProps: Record<string, JsonSchema> = {};
     const argRequired: string[] = [];
-    for (const a of ix.arguments ?? []) {
+    for (const a of [...(ix.arguments ?? []), ...(ix.extraArguments ?? [])]) {
         if (a.defaultValueStrategy === 'omitted') continue;
         const s = typeToJsonSchema(a.type, program);
         if (a.docs?.length) s.description = [s.description, a.docs.join(' ')].filter(Boolean).join(' — ');

@@ -20,6 +20,7 @@ import {
     getBase58Encoder,
     getBase64EncodedWireTransaction,
     getProgramDerivedAddress,
+    signature as toSignature,
     pipe,
     setTransactionMessageFeePayer,
     setTransactionMessageLifetimeUsingBlockhash,
@@ -190,7 +191,7 @@ export class ProgramRuntime {
                     optional: !!a.isOptional,
                     hasDefault: !!a.defaultValue,
                 })),
-                arguments: (i.arguments ?? [])
+                arguments: [...(i.arguments ?? []), ...(i.extraArguments ?? [])]
                     .filter((a: any) => a.defaultValueStrategy !== 'omitted')
                     .map((a: any) => ({ name: a.name, type: typeLabel(a.type), hasDefault: !!a.defaultValue })),
             })),
@@ -201,6 +202,7 @@ export class ProgramRuntime {
                 fields: (a.data?.fields ?? []).map((f: any) => ({ name: f.name, type: typeLabel(f.type) })),
             })),
             types: (p.definedTypes ?? []).map((t: any) => ({ name: t.name, type: typeLabel(t.type, 2) })),
+            events: (p.events ?? []).map((e: any) => ({ name: e.name, docs: (e.docs ?? []).join(' '), type: typeLabel(e.data, 2) })),
             errors: (p.errors ?? []).map((e: any) => ({ code: e.code, name: e.name, message: e.message })),
         };
     }
@@ -223,6 +225,12 @@ export class ProgramRuntime {
     matchesAccount(acc: any, data: Uint8Array): boolean {
         const discs = acc.discriminators ?? [];
         if (discs.length === 0) return acc.size != null ? data.length === acc.size : false;
+        return this.matchesDiscriminators(discs, acc.data?.fields ?? [], data);
+    }
+
+    /** Do all `discriminators` (size, constant, or field with a default value among `fields`) match `data`? */
+    matchesDiscriminators(discs: any[], fields: any[], data: Uint8Array): boolean {
+        if (!discs.length) return false;
         return discs.every((d: any) => {
             if (d.kind === 'sizeDiscriminatorNode') return data.length === d.size;
             if (d.kind === 'constantDiscriminatorNode') {
@@ -230,13 +238,69 @@ export class ProgramRuntime {
                 return startsWithAt(data, bytes, d.offset ?? 0);
             }
             if (d.kind === 'fieldDiscriminatorNode') {
-                const field = (acc.data?.fields ?? []).find((f: any) => f.name === d.name);
+                const field = fields.find((f: any) => f.name === d.name);
                 if (!field?.defaultValue) return false;
                 const bytes: Uint8Array = this.codecFor(field.type).encode(this.valueOf(field.defaultValue));
                 return startsWithAt(data, bytes, d.offset ?? 0);
             }
             return false;
         });
+    }
+
+    // ---------------------------------------------------------------- instructions and events (decoding)
+
+    /** The instruction of this program whose discriminators match `data` (most specific match first). */
+    identifyInstruction(data: Uint8Array): any | undefined {
+        const candidates = (this.program.instructions ?? []).filter((ix: any) => this.matchesDiscriminators(ix.discriminators ?? [], ix.arguments ?? [], data));
+        return candidates.sort((a: any, b: any) => (b.discriminators?.length ?? 0) - (a.discriminators?.length ?? 0))[0];
+    }
+
+    /**
+     * Decode one compiled instruction of this program: instruction name, arguments, and accounts by IDL name.
+     * Accounts past the IDL's list are returned as `remainingAccounts`.
+     */
+    decodeInstruction(data: Uint8Array, accountAddresses: string[]) {
+        const ix = this.identifyInstruction(data);
+        if (!ix) return { program: this.program.name, decoded: false as const, dataBase64: Buffer.from(data).toString('base64'), accounts: accountAddresses, warning: 'Unknown instruction discriminator for this IDL.' };
+        let args: any;
+        try {
+            args = this.codecFor(ix).decode(data);
+            for (const a of ix.arguments ?? []) if (a.defaultValueStrategy === 'omitted') delete args[a.name];
+        } catch (e: any) {
+            args = { decodeError: String(e?.message ?? e) };
+        }
+        const accounts: Record<string, string | null> = {};
+        const defs = ix.accounts ?? [];
+        const omitted = (ix.optionalAccountStrategy ?? 'programId') === 'omitted';
+        // With the "omitted" strategy, missing optional accounts are dropped from the end of the list first.
+        let skip = omitted ? Math.max(0, defs.length - accountAddresses.length) : 0;
+        const skipped = new Set<string>();
+        for (let j = defs.length - 1; j >= 0 && skip > 0; j--) if (defs[j].isOptional) skipped.add(defs[j].name), skip--;
+        let k = 0;
+        for (const a of defs) {
+            if (skipped.has(a.name)) {
+                accounts[a.name] = null;
+                continue;
+            }
+            const addr = accountAddresses[k++];
+            accounts[a.name] = addr === undefined || (a.isOptional && !omitted && addr === this.programAddress) ? null : addr;
+        }
+        const remaining = accountAddresses.slice(k);
+        return { program: this.program.name, decoded: true as const, instruction: ix.name, args, accounts, ...(remaining.length ? { remainingAccounts: remaining } : {}) };
+    }
+
+    /** The event of this program whose discriminator matches `data` (Anchor `emit!` payload, without the CPI tag). */
+    decodeEvent(data: Uint8Array): { event: string; data: any } | undefined {
+        for (const ev of this.program.events ?? []) {
+            const fields = ev.data?.kind === 'structTypeNode' ? ev.data.fields : ev.data?.type?.fields ?? [];
+            if (!this.matchesDiscriminators(ev.discriminators ?? [], fields, data)) continue;
+            try {
+                return { event: ev.name, data: this.codecFor(ev.data).decode(data) };
+            } catch (e: any) {
+                return { event: ev.name, data: { decodeError: String(e?.message ?? e) } };
+            }
+        }
+        return undefined;
     }
 
     /** memcmp/dataSize filters that select accounts of this type in getProgramAccounts. */
@@ -278,7 +342,18 @@ export class ProgramRuntime {
     }
 
     identifyAccount(data: Uint8Array): any | undefined {
-        return (this.program.accounts ?? []).find((a: any) => this.matchesAccount(a, data));
+        const found = (this.program.accounts ?? []).find((a: any) => this.matchesAccount(a, data));
+        if (found) return found;
+        // SPL Token-2022 layout: accounts with extensions are longer than their base size (so size discriminators
+        // miss them) and carry an AccountType byte at offset 165 (1 = mint, 2 = token account).
+        if (data.length > 165 && (data[165] === 1 || data[165] === 2)) {
+            const accs = this.program.accounts ?? [];
+            const isBase = (a: any, size: number) => (a.discriminators ?? []).some((d: any) => d.kind === 'sizeDiscriminatorNode' && d.size === size);
+            const mint = accs.find((a: any) => isBase(a, 82));
+            const token = accs.find((a: any) => isBase(a, 165));
+            if (mint && token) return data[165] === 1 ? mint : token;
+        }
+        return undefined;
     }
 
     async fetchAccount(addr: string, accountType?: string) {
@@ -345,16 +420,16 @@ export class ProgramRuntime {
             return new Uint8Array(getBase58Encoder().encode(a));
         }
         if (valueNode.kind === 'argumentValueNode') {
-            if (!(valueNode.name in ctx.args)) throw new Error(`PDA seed needs argument "${valueNode.name}"`);
-            const argNode = (ctx.ix.arguments ?? []).find((a: any) => a.name === valueNode.name);
-            const type = seedType ?? argNode?.type;
-            return this.codecFor(type).encode(this.normalize(type, ctx.args[valueNode.name]));
+            const arg = this.argumentValue(ctx, valueNode.name);
+            if (!arg.present) throw new Error(`PDA seed needs argument "${valueNode.name}"`);
+            const type = seedType ?? arg.type;
+            return this.codecFor(type).encode(arg.fromUser ? this.normalize(type, arg.value) : arg.value);
         }
         if (valueNode.kind === 'programIdValueNode') return new Uint8Array(getBase58Encoder().encode(this.programAddress));
         return this.codecFor(seedType).encode(this.valueOf(valueNode));
     }
 
-    private async derivePda(pdaValue: any, ctx: ResolveCtx): Promise<string> {
+    private async derivePda(pdaValue: any, ctx: ResolveCtx): Promise<[string, number]> {
         let pda = pdaValue.pda;
         let ownerAddress = this.programAddress;
         if (pda.kind === 'pdaLinkNode') {
@@ -370,9 +445,13 @@ export class ProgramRuntime {
                 if (s.value.kind === 'programIdValueNode') seeds.push(new Uint8Array(getBase58Encoder().encode(this.programAddress)));
                 else seeds.push(this.codecFor(s.type).encode(this.valueOf(s.value)));
             } else {
-                const given = (pdaValue.seeds ?? []).find((v: any) => v.name === s.name);
-                if (!given) throw new Error(`PDA ${pda.name}: no value for seed "${s.name}"`);
-                seeds.push(await this.resolveSeedValue(s.type, given.value, ctx));
+                let value = (pdaValue.seeds ?? []).find((v: any) => v.name === s.name)?.value;
+                // Like Codama's fillDefaultPdaSeedValuesVisitor: a seed with no value takes the instruction's
+                // account, then argument, of the same name.
+                if (!value && (ctx.ix.accounts ?? []).some((a: any) => a.name === s.name)) value = { kind: 'accountValueNode', name: s.name };
+                if (!value && [...(ctx.ix.arguments ?? []), ...(ctx.ix.extraArguments ?? [])].some((a: any) => a.name === s.name)) value = { kind: 'argumentValueNode', name: s.name };
+                if (!value) throw new Error(`PDA ${pda.name}: no value for seed "${s.name}"`);
+                seeds.push(await this.resolveSeedValue(s.type, value, ctx));
             }
         }
         let programAddress = pda.programId ?? ownerAddress;
@@ -381,8 +460,121 @@ export class ProgramRuntime {
             if (p.kind === 'publicKeyValueNode') programAddress = p.publicKey;
             else if (p.kind === 'accountValueNode') programAddress = (await this.resolveAccount(ctx, p.name)) ?? programAddress;
         }
-        const [pdaAddress] = await getProgramDerivedAddress({ programAddress: address(programAddress), seeds });
-        return pdaAddress;
+        const [pdaAddress, bump] = await getProgramDerivedAddress({ programAddress: address(programAddress), seeds });
+        return [pdaAddress, bump];
+    }
+
+    /** An instruction argument (or extra argument) as seen by defaults and conditions: given, defaulted, or absent. */
+    private argumentValue(ctx: ResolveCtx, name: string): { present: boolean; value?: any; type?: any; fromUser?: boolean } {
+        const node = [...(ctx.ix.arguments ?? []), ...(ctx.ix.extraArguments ?? [])].find((a: any) => a.name === name);
+        if (name in ctx.args && ctx.args[name] !== undefined && node?.defaultValueStrategy !== 'omitted')
+            return { present: ctx.args[name] !== null, value: ctx.args[name], type: node?.type, fromUser: true };
+        const dv = node?.defaultValue;
+        if (dv && !CONTEXTUAL_VALUE_KINDS.has(dv.kind)) return { present: true, value: this.valueOf(dv), type: node.type, fromUser: false };
+        return { present: false, type: node?.type };
+    }
+
+    /**
+     * Evaluate a conditionalValueNode's condition: true/false, or undefined when it depends on a resolver
+     * (custom client code that a generic server cannot run).
+     */
+    private async evalCondition(cv: any, ctx: ResolveCtx, depth: number): Promise<boolean | undefined> {
+        const c = cv.condition;
+        if (c.kind === 'accountValueNode') {
+            const a = await this.resolveAccount(ctx, c.name, depth + 1);
+            if (!cv.value) return !!a;
+            if (cv.value.kind === 'publicKeyValueNode') return a === cv.value.publicKey;
+            return false;
+        }
+        if (c.kind === 'argumentValueNode') {
+            const arg = this.argumentValue(ctx, c.name);
+            if (!cv.value) return arg.present;
+            if (!arg.present || !arg.type) return false;
+            const enc = (v: any) => Buffer.from(this.codecFor(arg.type).encode(v)).toString('hex');
+            try {
+                return enc(arg.fromUser ? this.normalize(arg.type, arg.value) : arg.value) === enc(this.valueOf(cv.value));
+            } catch {
+                return false;
+            }
+        }
+        return undefined; // resolverValueNode
+    }
+
+    /** Resolve a default value node to an address (account defaults). */
+    private async resolveAddressValue(dv: any, ctx: ResolveCtx, name: string, depth: number): Promise<string | undefined> {
+        switch (dv?.kind) {
+            case 'publicKeyValueNode':
+                return dv.publicKey;
+            case 'programIdValueNode':
+                return this.programAddress;
+            case 'identityValueNode':
+            case 'payerValueNode':
+                return ctx.feePayer;
+            case 'accountValueNode':
+                return this.resolveAccount(ctx, dv.name, depth + 1);
+            case 'argumentValueNode': {
+                const arg = this.argumentValue(ctx, dv.name);
+                return arg.present ? String(arg.value) : undefined;
+            }
+            case 'pdaValueNode': {
+                const [addr, bump] = await this.derivePda(dv, ctx);
+                ctx.bumps[name] = bump;
+                return addr;
+            }
+            case 'conditionalValueNode': {
+                const ok = await this.evalCondition(dv, ctx, depth);
+                if (ok === undefined) {
+                    ctx.unresolved.push(`${name} (its default depends on the client resolver "${dv.condition.name}")`);
+                    return undefined;
+                }
+                return this.resolveAddressValue(ok ? dv.ifTrue : dv.ifFalse, ctx, name, depth + 1);
+            }
+            default:
+                return undefined; // resolverValueNode: the caller must pass the account
+        }
+    }
+
+    /** Resolve an argument default (value nodes, other arguments, accounts, PDA bumps, conditionals). */
+    private async resolveArgumentDefault(a: any, dv: any, ctx: ResolveCtx, depth = 0): Promise<any> {
+        if (depth > 16) throw new Error(`Circular default for argument "${a.name}"`);
+        switch (dv?.kind) {
+            case undefined:
+                return undefined;
+            case 'argumentValueNode': {
+                const arg = this.argumentValue(ctx, dv.name);
+                if (!arg.present) return undefined;
+                return arg.fromUser ? this.normalize(a.type, arg.value) : arg.value;
+            }
+            case 'accountValueNode':
+                return this.resolveAccount(ctx, dv.name);
+            case 'identityValueNode':
+            case 'payerValueNode':
+                return ctx.feePayer;
+            case 'programIdValueNode':
+                return this.programAddress;
+            case 'accountBumpValueNode': {
+                const addr = await this.resolveAccount(ctx, dv.name);
+                if (dv.name in ctx.bumps) return ctx.bumps[dv.name];
+                // The account was given: derive its PDA default anyway to get the bump, and check it is the same address.
+                const node = (ctx.ix.accounts ?? []).find((x: any) => x.name === dv.name);
+                if (node?.defaultValue?.kind === 'pdaValueNode') {
+                    const [pda, bump] = await this.derivePda(node.defaultValue, ctx);
+                    if (pda === addr) return bump;
+                }
+                return undefined;
+            }
+            case 'conditionalValueNode': {
+                const ok = await this.evalCondition(dv, ctx, depth);
+                if (ok === undefined) return undefined;
+                return this.resolveArgumentDefault(a, ok ? dv.ifTrue : dv.ifFalse, ctx, depth + 1);
+            }
+            case 'pdaValueNode':
+                return (await this.derivePda(dv, ctx))[0];
+            case 'resolverValueNode':
+                return undefined;
+            default:
+                return this.valueOf(dv);
+        }
     }
 
     private async resolveAccount(ctx: ResolveCtx, name: string, depth = 0): Promise<string | undefined> {
@@ -393,26 +585,8 @@ export class ProgramRuntime {
         let value: string | undefined = ctx.given[name];
         const dv = node.defaultValue;
         if (!value && dv) {
-            switch (dv.kind) {
-                case 'publicKeyValueNode':
-                    value = dv.publicKey;
-                    break;
-                case 'programIdValueNode':
-                    value = this.programAddress;
-                    break;
-                case 'identityValueNode':
-                case 'payerValueNode':
-                    value = ctx.feePayer;
-                    break;
-                case 'accountValueNode':
-                    value = await this.resolveAccount(ctx, dv.name, depth + 1);
-                    break;
-                case 'pdaValueNode':
-                    value = await this.derivePda(dv, ctx);
-                    break;
-                default:
-                    break; // conditionalValueNode, resolverValueNode: the caller must pass the account
-            }
+            ctx.resolved[name] = undefined; // guards against self-references while resolving
+            value = await this.resolveAddressValue(dv, ctx, name, depth);
             if (value) ctx.defaulted.push(name);
         }
         ctx.resolved[name] = value;
@@ -421,16 +595,16 @@ export class ProgramRuntime {
 
     async buildInstruction(input: BuildInstructionInput) {
         const ix = this.instructionNode(input.instruction);
-        const ctx: ResolveCtx = { ix, given: input.accounts ?? {}, args: input.args ?? {}, feePayer: input.feePayer, resolved: {}, defaulted: [] };
+        const ctx: ResolveCtx = { ix, given: input.accounts ?? {}, args: input.args ?? {}, feePayer: input.feePayer, resolved: {}, defaulted: [], bumps: {}, unresolved: [], warnings: [] };
 
-        // Arguments: user values, defaults, omitted constants (discriminators).
+        // Arguments: user values, defaults (incl. PDA bumps and conditionals), omitted constants (discriminators).
         const args: Record<string, unknown> = {};
         for (const a of ix.arguments ?? []) {
             if (a.defaultValueStrategy !== 'omitted' && a.name in ctx.args) args[a.name] = this.normalize(a.type, ctx.args[a.name]);
             else if (a.defaultValue) {
-                if (a.defaultValue.kind === 'argumentValueNode') args[a.name] = this.normalize(a.type, ctx.args[a.defaultValue.name]);
-                else if (a.defaultValue.kind === 'accountValueNode') args[a.name] = await this.resolveAccount(ctx, a.defaultValue.name);
-                else args[a.name] = this.valueOf(a.defaultValue);
+                const v = await this.resolveArgumentDefault(a, a.defaultValue, ctx);
+                if (v === undefined) throw new Error(`Missing argument "${a.name}" (${typeLabel(a.type)}): its default could not be resolved, pass it in "args".`);
+                args[a.name] = v;
             } else throw new Error(`Missing argument "${a.name}" (${typeLabel(a.type)})`);
         }
         const data: Uint8Array = this.codecFor(ix).encode(args);
@@ -443,6 +617,8 @@ export class ProgramRuntime {
             const addr = await this.resolveAccount(ctx, a.name);
             if (!addr) {
                 if (a.isOptional) {
+                    const why = ctx.unresolved.find(u => u.startsWith(`${a.name} (`));
+                    if (why) ctx.warnings.push(`Optional account ${why} was left out: pass it in "accounts" if the instruction needs it.`);
                     if ((ix.optionalAccountStrategy ?? 'programId') === 'programId')
                         metas.push({ address: address(this.programAddress), role: AccountRole.READONLY });
                     continue;
@@ -457,7 +633,11 @@ export class ProgramRuntime {
                 : a.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY;
             metas.push({ address: address(addr), role });
         }
-        if (missing.length) throw new Error(`Missing accounts for ${ix.name}: ${missing.join(', ')}. Pass them in "accounts".`);
+        if (missing.length)
+            throw new Error(
+                `Missing accounts for ${ix.name}: ${missing.join(', ')}. Pass them in "accounts".` +
+                    (ctx.unresolved.length ? ` Not derivable here: ${[...new Set(ctx.unresolved)].join('; ')}.` : ''),
+            );
         for (const r of input.remainingAccounts ?? []) {
             const role = r.isSigner
                 ? r.isWritable ? AccountRole.WRITABLE_SIGNER : AccountRole.READONLY_SIGNER
@@ -469,6 +649,7 @@ export class ProgramRuntime {
             resolvedAccounts: ctx.resolved,
             defaultedAccounts: ctx.defaulted,
             requiredSigners: signers,
+            warnings: ctx.warnings,
         };
     }
 
@@ -652,6 +833,8 @@ export class McpRuntime {
         const simulate = async (b64: string) => {
             const sim: any = await this.rpc.simulateTransaction(b64 as any, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true }).send();
             const out: any = { err: sim.value.err, logs: sim.value.logs, unitsConsumed: sim.value.unitsConsumed };
+            const events = this.decodeLogs(sim.value.logs ?? []);
+            if (events.length) out.events = events;
             if (sim.value.err) out.hint = this.explainError(sim.value.err, built.length + (limit !== undefined ? 1 : 0) + (price !== undefined ? 1 : 0), built);
             return out;
         };
@@ -676,9 +859,10 @@ export class McpRuntime {
             resolvedAccounts: b.resolvedAccounts,
             defaultedAccounts: b.defaultedAccounts,
             dataBase64: Buffer.from(b.instruction.data).toString('base64'),
+            ...(b.warnings?.length ? { warnings: b.warnings } : {}),
         }));
         return {
-            ...(list.length === 1 ? { instruction: list[0].instruction, resolvedAccounts: perIx[0].resolvedAccounts, defaultedAccounts: perIx[0].defaultedAccounts, dataBase64: perIx[0].dataBase64 } : {}),
+            ...(list.length === 1 ? { instruction: list[0].instruction, resolvedAccounts: perIx[0].resolvedAccounts, defaultedAccounts: perIx[0].defaultedAccounts, dataBase64: perIx[0].dataBase64, ...(perIx[0].warnings ? { warnings: perIx[0].warnings } : {}) } : {}),
             instructions: perIx,
             transactionBase64: compiled.base64,
             unsigned: true,
@@ -695,6 +879,127 @@ export class McpRuntime {
         };
     }
 
+    /** The runtime of an exposed program, by address. */
+    byAddress(programAddress: string): ProgramRuntime | undefined {
+        return this.runtimes.find(r => r.programAddress === programAddress);
+    }
+
+    /**
+     * Decode the events in transaction or simulation logs: Anchor `emit!` writes "Program data: <base64>" while the
+     * emitting program is on top of the invoke stack. Returns the events of the exposed programs, in order, with the
+     * index of the top-level instruction that produced them.
+     */
+    decodeLogs(logs: string[]) {
+        const events: { program: string; event: string; data: any; instructionIndex: number; source: 'log' }[] = [];
+        const stack: string[] = [];
+        let top = -1;
+        for (const line of logs ?? []) {
+            let m = /^Program (\w+) invoke \[(\d+)\]/.exec(line);
+            if (m) {
+                if (m[2] === '1') top++;
+                stack.push(m[1]);
+                continue;
+            }
+            m = /^Program (\w+) (success|failed)/.exec(line);
+            if (m) {
+                stack.pop();
+                continue;
+            }
+            if (line.startsWith('Program data: ')) {
+                const rt = this.byAddress(stack[stack.length - 1]);
+                if (!rt) continue;
+                for (const chunk of line.slice('Program data: '.length).trim().split(/\s+/)) {
+                    const ev = rt.decodeEvent(new Uint8Array(Buffer.from(chunk, 'base64')));
+                    if (ev) events.push({ program: rt.program.name, ...ev, instructionIndex: top, source: 'log' });
+                }
+            }
+        }
+        return events;
+    }
+
+    /**
+     * Fetch a confirmed transaction by signature and decode it with the exposed IDLs: every top-level and inner
+     * instruction of an exposed program (name, arguments, accounts by name), events (from logs and Anchor event CPIs),
+     * the error mapped to the IDL, and token balance changes. Other programs are listed undecoded.
+     */
+    async getTransaction(sig: string, opts: { commitment?: 'confirmed' | 'finalized' } = {}) {
+        const commitment = opts.commitment ?? 'confirmed';
+        const fetch = (v: number) => (this.rpc as any).getTransaction(toSignature(sig), { encoding: 'json', maxSupportedTransactionVersion: v, commitment }).send();
+        let tx: any;
+        try {
+            tx = await fetch(1);
+        } catch {
+            tx = await fetch(0); // nodes that only know legacy and v0 transactions
+        }
+        if (!tx) return { signature: sig, found: false, note: `Not found at commitment "${commitment}" (too recent, too old for this RPC, or wrong cluster: ${this.rpcUrl}).` };
+        const msg = tx.transaction.message;
+        const meta = tx.meta ?? {};
+        const keys: string[] = [...msg.accountKeys, ...(meta.loadedAddresses?.writable ?? []), ...(meta.loadedAddresses?.readonly ?? [])].map(String);
+        const b58 = getBase58Encoder();
+        const undecoded = new Set<string>();
+        const events: any[] = [];
+        const decodeOne = (ci: any, index: number, extra: Record<string, unknown> = {}) => {
+            const programAddress = keys[Number(ci.programIdIndex)];
+            const accounts = (ci.accounts ?? []).map((i: any) => keys[Number(i)]);
+            const data = new Uint8Array(b58.encode(String(ci.data ?? '')));
+            const rt = this.byAddress(programAddress);
+            if (!rt) {
+                undecoded.add(programAddress);
+                return { programAddress, decoded: false, ...extra };
+            }
+            if (startsWithAt(data, ANCHOR_EVENT_IX_TAG, 0)) {
+                const ev = rt.decodeEvent(data.subarray(8));
+                if (ev) {
+                    events.push({ program: rt.program.name, ...ev, instructionIndex: index, source: 'cpi' });
+                    return { programAddress, program: rt.program.name, decoded: true, eventCpi: ev.event, ...extra };
+                }
+            }
+            return { programAddress, ...rt.decodeInstruction(data, accounts), ...extra };
+        };
+        const inner = new Map<number, any[]>();
+        for (const group of meta.innerInstructions ?? []) inner.set(Number(group.index), group.instructions);
+        const instructions = msg.instructions.map((ci: any, i: number) => {
+            const out: any = { index: i, ...decodeOne(ci, i) };
+            const list = inner.get(i);
+            if (list?.length) out.inner = list.map((x: any) => decodeOne(x, i, x.stackHeight != null ? { stackHeight: Number(x.stackHeight) } : {}));
+            return out;
+        });
+        const logEvents = this.decodeLogs(meta.logMessages ?? []);
+        const allEvents = [...logEvents, ...events].sort((a, b) => a.instructionIndex - b.instructionIndex);
+        let error: string | undefined;
+        if (meta.err) {
+            const failed = [...(meta.logMessages ?? [])].reverse().map(l => /^Program (\w+) failed/.exec(l)?.[1]).find(Boolean);
+            const rt = failed ? this.byAddress(failed) : undefined;
+            const ixErr = meta.err?.InstructionError;
+            error = rt?.explainError(meta.err) ?? (ixErr ? `instruction ${Number(ixErr[0])} failed: ${toJson(ixErr[1], 0)}` : toJson(meta.err, 0));
+            if (rt) error = `${rt.program.name}: ${error}`;
+        }
+        const tokenChanges: any[] = [];
+        const pre = new Map<number, any>((meta.preTokenBalances ?? []).map((b: any) => [Number(b.accountIndex), b]));
+        for (const post of meta.postTokenBalances ?? []) {
+            const before = pre.get(Number(post.accountIndex));
+            const delta = BigInt(post.uiTokenAmount.amount) - BigInt(before?.uiTokenAmount.amount ?? 0);
+            if (delta !== 0n) tokenChanges.push({ account: keys[Number(post.accountIndex)], mint: post.mint, owner: post.owner ?? null, change: delta.toString(), decimals: Number(post.uiTokenAmount.decimals) });
+        }
+        return {
+            signature: sig,
+            found: true,
+            slot: tx.slot,
+            blockTime: tx.blockTime ?? null,
+            version: tx.version ?? 'legacy',
+            status: meta.err ? 'failed' : 'success',
+            ...(meta.err ? { err: meta.err, error } : {}),
+            feeLamports: meta.fee,
+            computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
+            feePayer: keys[0],
+            instructions,
+            events: allEvents,
+            tokenBalanceChanges: tokenChanges,
+            undecodedPrograms: [...undecoded],
+            logs: meta.logMessages ?? [],
+        };
+    }
+
     /** Map a simulation error to the IDL error of the program whose instruction failed. */
     explainError(err: any, _count: number, built: any[]): string | undefined {
         const ixErr = err?.InstructionError;
@@ -708,6 +1013,23 @@ export class McpRuntime {
     }
 }
 
+/**
+ * Run one MCP tool call against a runtime: the generic tools plus the per-instruction `ix_*` tools.
+ * Shared by generated servers and `codama-mcp serve`.
+ */
+export async function callTool(runtime: McpRuntime, instructionTools: Record<string, { program: string; instruction: string }>, name: string, a: any): Promise<unknown> {
+    if (name === 'describe_program') return runtime.describe(a.program);
+    if (name === 'fetch_account') return runtime.fetchAccount(a.address, a.accountType, a.program);
+    if (name === 'find_accounts') return runtime.findAccounts(a);
+    if (name === 'build_transaction') return runtime.buildTransaction(a);
+    if (name === 'get_transaction') {
+        const { logs, ...tx }: any = await runtime.getTransaction(a.signature, { commitment: a.commitment });
+        return a.includeLogs ? { ...tx, logs } : tx;
+    }
+    if (name in instructionTools) return runtime.buildTransaction({ ...a, ...instructionTools[name], instructions: undefined });
+    throw new Error(`Unknown tool ${name}`);
+}
+
 type ResolveCtx = {
     ix: any;
     given: Record<string, string>;
@@ -715,7 +1037,25 @@ type ResolveCtx = {
     feePayer: string;
     resolved: Record<string, string | undefined>;
     defaulted: string[];
+    bumps: Record<string, number>;
+    unresolved: string[];
+    warnings: string[];
 };
+
+const CONTEXTUAL_VALUE_KINDS = new Set([
+    'accountValueNode',
+    'accountBumpValueNode',
+    'argumentValueNode',
+    'conditionalValueNode',
+    'identityValueNode',
+    'payerValueNode',
+    'pdaValueNode',
+    'programIdValueNode',
+    'resolverValueNode',
+]);
+
+/** Anchor's event-CPI instruction tag (`emit_cpi!`): sha256("anchor:event")[..8], little-endian u64 0x1d9acb512ea545e4. */
+export const ANCHOR_EVENT_IX_TAG = new Uint8Array([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
 
 function startsWithAt(data: Uint8Array, bytes: Uint8Array, offset: number): boolean {
     if (data.length < offset + bytes.length) return false;

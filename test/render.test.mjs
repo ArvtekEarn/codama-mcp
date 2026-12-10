@@ -19,6 +19,15 @@ const FIXTURES = {
     'token-2022': { ix: 100, accounts: 3, extraIx: 3 },
     'anchor-dlmm': { ix: 76, accounts: 12 },
     'anchor-squads-v4': { ix: 36, accounts: 9 },
+    // v0.3: 8 more real IDLs (13 total)
+    'shank-mpl-core': { ix: 42, accounts: 6 }, // Metaplex Core (Shank)
+    'shank-mpl-token-metadata': { ix: 58, accounts: 14 }, // Metaplex Token Metadata (Shank)
+    'anchor-raydium-cpmm': { ix: 14, accounts: 4, events: 2 },
+    'anchor-raydium-clmm': { ix: 34, accounts: 12, events: 15 },
+    stake: { ix: 17, accounts: 1 }, // solana-program/stake (Codama)
+    'address-lookup-table': { ix: 5, accounts: 1 },
+    'compute-budget': { ix: 5, accounts: 0 },
+    memo: { ix: 1, accounts: 0 },
 };
 
 for (const [name, expected] of Object.entries(FIXTURES)) {
@@ -31,7 +40,10 @@ for (const [name, expected] of Object.entries(FIXTURES)) {
             assert.ok(map.has(f), `missing ${f}`);
         const { tools, instructionTools } = getToolDefinitions(root);
         const ixCount = expected.ix + (expected.extraIx ?? 0);
-        assert.equal(tools.length, 4 + ixCount);
+        assert.equal(root.program.events?.length ?? 0, expected.events ?? (name === 'anchor-dlmm' ? 30 : 0));
+        const generic = ['describe_program', 'fetch_account', ...(expected.accounts ? ['find_accounts'] : []), 'build_transaction', 'get_transaction'];
+        assert.deepEqual(tools.slice(0, generic.length).map(t => t.name).sort(), generic.sort());
+        assert.equal(tools.length, generic.length + ixCount);
         assert.equal(Object.keys(instructionTools).length, ixCount);
         const names = new Set();
         for (const t of tools) {
@@ -49,7 +61,7 @@ for (const [name, expected] of Object.entries(FIXTURES)) {
 
 test('--no-instruction-tools keeps only the generic tools', () => {
     const { tools } = getToolDefinitions(loadRootNode(fixture('token')), { instructionTools: false });
-    assert.deepEqual(tools.map(t => t.name), ['describe_program', 'fetch_account', 'find_accounts', 'build_transaction']);
+    assert.deepEqual(tools.map(t => t.name), ['describe_program', 'fetch_account', 'find_accounts', 'build_transaction', 'get_transaction']);
 });
 
 test('instruction schema: transferSol', () => {
@@ -125,4 +137,43 @@ test('runtime: Anchor discriminator filter and decode round trip', () => {
     const back = token.decodeAccount(mint, bytes);
     assert.equal(back.supply, 18287918796258161695n);
     assert.equal(back.mintAuthority.__option, 'None');
+});
+
+test('codama-mcp serve: an MCP server straight from IDL files (no generated project), over stdio with the MCP SDK client', async () => {
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
+    const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [join(PKG_ROOT, 'dist/cli.js'), 'serve', join(PKG_ROOT, 'test/fixtures/memo.json'), join(PKG_ROOT, 'test/fixtures/compute-budget.json')],
+        env: { ...process.env, SOLANA_RPC_URL: 'http://127.0.0.1:1' }, // no network needed for these calls
+        stderr: 'pipe',
+    });
+    const client = new Client({ name: 'serve-test', version: '0.0.0' });
+    await client.connect(transport);
+    try {
+        const { tools } = await client.listTools();
+        assert.deepEqual(tools.slice(0, 4).map(t => t.name), ['describe_program', 'fetch_account', 'build_transaction', 'get_transaction']);
+        assert.equal(tools.length, 4 + 1 + 5); // memo + compute budget instructions
+        const res = await client.callTool({ name: 'describe_program', arguments: { program: 'computeBudget' } });
+        const d = JSON.parse(res.content[0].text);
+        assert.equal(d.address, 'ComputeBudget111111111111111111111111111111');
+        assert.ok(d.instructions.some(i => i.name === 'setComputeUnitPrice'));
+        const err = await client.callTool({ name: 'ix_add_memo', arguments: { feePayer: '11111111111111111111111111111112', args: { memo: 'hi' } } });
+        assert.equal(err.isError, true); // the RPC is unreachable: reported as a tool error, the server stays up
+        const again = await client.callTool({ name: 'describe_program', arguments: {} });
+        assert.equal(JSON.parse(again.content[0].text).program, 'memo');
+    } finally {
+        await client.close();
+    }
+});
+
+test('MCP registry metadata: server.json matches package.json (name, version) and validates its own basics', () => {
+    const pkg = JSON.parse(readFileSync(join(PKG_ROOT, 'package.json'), 'utf8'));
+    const server = JSON.parse(readFileSync(join(PKG_ROOT, 'server.json'), 'utf8'));
+    assert.equal(server.name, pkg.mcpName);
+    assert.equal(server.version, pkg.version);
+    assert.equal(server.packages[0].identifier, pkg.name);
+    assert.equal(server.packages[0].version, pkg.version);
+    assert.ok(server.description.length <= 100);
+    assert.ok(pkg.files.includes('server.json'));
 });

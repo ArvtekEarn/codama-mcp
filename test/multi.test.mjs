@@ -55,7 +55,7 @@ test('multi-program: the SPL Token IDL gives one server for Token + Associated T
     // -p restricts (and reorders) the programs
     const only = getToolDefinitions(fixture('token'), { programs: ['associatedToken'] });
     assert.deepEqual(only.programs, ['associatedToken']);
-    assert.equal(only.tools.length, 3 + 3); // no account types: no find_accounts
+    assert.equal(only.tools.length, 4 + 3); // no account types: no find_accounts (describe, fetch, build, get_transaction)
     assert.ok(!only.tools[0].inputSchema.properties.program, 'no program selector for a single program');
 });
 
@@ -64,7 +64,7 @@ test('multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server
     assert.deepEqual([merged.program, ...merged.additionalPrograms].map(p => p.name), ['lbClmm', 'token', 'associatedToken']);
     const { tools, programs } = getToolDefinitions(merged);
     assert.deepEqual(programs, ['lbClmm', 'token', 'associatedToken']);
-    assert.equal(tools.length, 4 + 76 + 28 + 3);
+    assert.equal(tools.length, 5 + 76 + 28 + 3);
     const find = tools.find(t => t.name === 'find_accounts');
     assert.ok(find.inputSchema.properties.accountType.enum.includes('lbPair'));
     assert.ok(find.inputSchema.properties.accountType.enum.includes('token'));

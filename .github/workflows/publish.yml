@@ -49,3 +49,19 @@ jobs:
         # (needs the NPM_TOKEN org secret, a granular token that bypasses 2FA).
         # env:
         #   NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  # Lists the release in the official MCP registry (registry.modelcontextprotocol.io) as io.github.ArvtekEarn/codama-mcp.
+  # Login is GitHub OIDC from this org's workflow: no personal account or token. The registry checks that the npm
+  # package of server.json's version exists and carries "mcpName": "io.github.ArvtekEarn/codama-mcp" (package.json).
+  registry:
+    needs: publish
+    if: ${{ (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    permissions: { id-token: write, contents: read }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install mcp-publisher
+        run: curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - run: sleep 60 # let npm serve the new version first
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

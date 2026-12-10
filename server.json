@@ -1,0 +1,48 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ArvtekEarn/codama-mcp",
+  "description": "Any Solana program as MCP tools from its Codama/Anchor IDL: decode accounts, txs, events; build txs",
+  "repository": {
+    "url": "https://github.com/ArvtekEarn/codama-mcp",
+    "source": "github"
+  },
+  "version": "0.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "codama-mcp",
+      "version": "0.3.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "type": "positional",
+          "valueHint": "idl",
+          "description": "Codama or Anchor IDL of the program: a file path or an https URL. Repeat for several programs in one server.",
+          "isRequired": true,
+          "isRepeated": true
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "SOLANA_RPC_URL",
+          "description": "Solana RPC endpoint (default https://api.devnet.solana.com)",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "PROGRAM_ADDRESS",
+          "description": "Override the main program's address from the IDL",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
