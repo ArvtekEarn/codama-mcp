@@ -28,6 +28,11 @@ const FIXTURES = {
     'address-lookup-table': { ix: 5, accounts: 1 },
     'compute-budget': { ix: 5, accounts: 0 },
     memo: { ix: 1, accounts: 0 },
+    // Metaplex Agent Registry (mpl-agent, Shank; identity uses `fixedSizeOption`)
+    'shank-mpl-agent-identity': { ix: 2, accounts: 2 },
+    'shank-mpl-agent-reputation': { ix: 1, accounts: 1 },
+    'shank-mpl-agent-tools': { ix: 7, accounts: 2 },
+    'shank-mpl-agent-validation': { ix: 1, accounts: 1 },
 };
 
 for (const [name, expected] of Object.entries(FIXTURES)) {
@@ -137,6 +142,69 @@ test('runtime: Anchor discriminator filter and decode round trip', () => {
     const back = token.decodeAccount(mint, bytes);
     assert.equal(back.supply, 18287918796258161695n);
     assert.equal(back.mintAuthority.__option, 'None');
+});
+
+test('Shank fixedSizeOption → zeroableOptionTypeNode (mpl-agent identity): sizes, schema, round trip, where filter', () => {
+    const root = loadRootNode(fixture('shank-mpl-agent-identity'));
+    assert.ok(!JSON.stringify(root).includes('codamaMcpFixedSizeOption'), 'placeholder types removed');
+    const rt = new ProgramRuntime(root);
+    const acc = rt.accountNode('agentIdentityV2');
+    const field = acc.data.fields.find(f => f.name === 'agentToken');
+    assert.equal(field.type.kind, 'zeroableOptionTypeNode');
+    assert.equal(field.type.item.kind, 'publicKeyTypeNode');
+    assert.equal(field.type.zeroValue.value.data, '00'.repeat(32));
+    assert.deepEqual(typeToJsonSchema(field.type, root.program).anyOf.map(s => s.type), ['null', 'string']);
+    assert.equal(rt.codecFor(acc).fixedSize, 104);
+    const asset = '5PJrne2JnWqCwXLtXfmKPjSMrLbbQWV15qghpg6JkwwH';
+    const token = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    const base = { key: { __kind: 'AgentIdentityV2' }, bump: 255, padding: 'AAAAAAAA', asset, reserved: Buffer.alloc(32).toString('base64') };
+    for (const agentToken of [null, token]) {
+        const bytes = rt.codecFor(acc).encode(rt.normalize(acc.data, { ...base, agentToken }));
+        assert.equal(bytes.length, 104);
+        if (agentToken === null) assert.ok(bytes.subarray(40, 72).every(b => b === 0), 'None is the 32-byte zero sentinel');
+        assert.equal(rt.identifyAccount(bytes).name, 'agentIdentityV2');
+        const back = rt.decodeAccount(acc, bytes);
+        assert.equal(back.asset, asset);
+        assert.deepEqual(back.agentToken, agentToken === null ? { __option: 'None' } : { __option: 'Some', value: token });
+    }
+    assert.equal(rt.fieldOffset(acc, 'agentToken').offset, 40);
+    assert.equal(rt.fieldOffset(acc, 'reserved').offset, 72);
+});
+
+test('Shank `key` discriminators: a real mainnet Metaplex Core asset (with plugins) is identified and decoded', () => {
+    // getAccountInfo of AyMAr14PWDHZipykQcTbYmRmP18nL7WGGhzR24sC6ofE (mainnet, 10 Dec 2026): an Agent Registry agent's Core asset
+    const data = Buffer.from('ATNgHop2XWdojDS7pdiFCSoAb5YQsmybuXk3qaMlnDiDATNgHop2XWdojDS7pdiFCSoAb5YQsmybuXk3qaMlnDiDFAAAAFRoZSBTaW5ndWxhcml0eSBNaW5kLAAAAGh0dHBzOi8vc2luZ3VsYXJpdHlvbnNvbC5jb20vbWluZC9hZ2VudC5qc29uAAPSAAAAAAAAAAY5AAAAaHR0cHM6Ly9zaW5ndWxhcml0eW9uc29sLmNvbS9taW5kL2FnZW50LXJlZ2lzdHJhdGlvbi5qc29uBAAAAAABAAAABgIBAwAAAAEHAAAAAwcAAAAEBwAAAJQAAAAAAAAAAAA=', 'base64');
+    const core = new ProgramRuntime(loadRootNode(fixture('shank-mpl-core')));
+    const acc = core.identifyAccount(new Uint8Array(data));
+    assert.equal(acc?.name, 'assetV1');
+    const asset = core.decodeAccount(acc, new Uint8Array(data));
+    assert.equal(asset.name, 'The Singularity Mind');
+    assert.equal(asset.uri, 'https://singularityonsol.com/mind/agent.json');
+    assert.deepEqual(core.discriminatorFilters(acc), [{ memcmp: { offset: 0n, bytes: getBase58Decoder().decode(new Uint8Array([1])), encoding: 'base58' } }]);
+    const tm = new ProgramRuntime(loadRootNode(fixture('shank-mpl-token-metadata')));
+    // Token Metadata: `metadata` ↔ Key::MetadataV1 (4), `metadataDelegateRecord` ↔ Key::MetadataDelegate (12)
+    assert.equal(tm.discriminatorFilters(tm.accountNode('metadata'))[0].memcmp.bytes, getBase58Decoder().decode(new Uint8Array([4])));
+    assert.equal(tm.discriminatorFilters(tm.accountNode('metadataDelegateRecord'))[0].memcmp.bytes, getBase58Decoder().decode(new Uint8Array([12])));
+    // agent identity V1 and V2 told apart by their key, not only their size
+    const id = new ProgramRuntime(loadRootNode(fixture('shank-mpl-agent-identity')));
+    assert.equal(id.identifyAccount(new Uint8Array([2, ...new Uint8Array(103)])).name, 'agentIdentityV2');
+    assert.equal(id.identifyAccount(new Uint8Array([1, ...new Uint8Array(39)])).name, 'agentIdentityV1');
+});
+
+test('Shank fixedSizeOption with a non-zero sentinel (u64::MAX = None)', () => {
+    const idl = {
+        version: '0.1.0', name: 'fso_test', metadata: { origin: 'shank', address: '11111111111111111111111111111111' },
+        instructions: [{ name: 'Set', accounts: [{ name: 'target', isMut: true, isSigner: false }], args: [{ name: 'limit', type: { fixedSizeOption: { inner: 'u64', sentinel: Array(8).fill(255) } } }], discriminant: { type: 'u8', value: 0 } }],
+        accounts: [], types: [], errors: [],
+    };
+    const rt = new ProgramRuntime(loadRootNode(idl));
+    const arg = rt.program.instructions[0].arguments.find(a => a.name === 'limit');
+    assert.equal(arg.type.kind, 'zeroableOptionTypeNode');
+    const c = rt.codecFor(arg.type);
+    assert.equal(c.fixedSize, 8);
+    assert.deepEqual([...c.encode(rt.normalize(arg.type, null))], Array(8).fill(255));
+    assert.deepEqual([...c.encode(rt.normalize(arg.type, 0))], Array(8).fill(0));
+    assert.deepEqual(c.decode(new Uint8Array(8).fill(255)), { __option: 'None' });
 });
 
 test('codama-mcp serve: an MCP server straight from IDL files (no generated project), over stdio with the MCP SDK client', async () => {

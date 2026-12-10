@@ -38,6 +38,25 @@ SDK client. **User:** *"What are the biggest Meteora DLMM pools for SOL/USDC?"*
 
 Full transcript with the raw responses: [docs/demo-transcript.md](docs/demo-transcript.md) (`npm run demo` regenerates it).
 
+## Metaplex Agent Registry, agent-ready in one command
+
+The [Metaplex Agent Registry](https://github.com/metaplex-foundation/mpl-agent) (`mpl-agent`: identity, reputation, tools,
+validation; Shank IDLs) served straight from Metaplex's IDL URLs, with Metaplex Core in the same server:
+
+```sh
+npx -y codama-mcp@0.3.0 serve \
+  https://raw.githubusercontent.com/metaplex-foundation/mpl-agent/main/idls/mpl_agent_identity.json \
+  https://raw.githubusercontent.com/metaplex-foundation/mpl-agent/main/idls/mpl_agent_tools.json \
+  https://raw.githubusercontent.com/metaplex-foundation/mpl-core/main/idls/mpl_core.json
+```
+
+Real read-only run on mainnet (10 Dec 2026, no keys): `find_accounts agentIdentityV2` → **1,898 registered agents** (+68 V1),
+114 with an agent token set (Shank `fixedSizeOption`, decoded as an option); `get_transaction` decodes the latest
+registration (Core `createV2` + `registerIdentityV1` with its registration URI); `find_accounts {"where":{"asset":…}}`
+finds an agent by its Core asset and `fetch_account` reads the asset (`"name": "The Singularity Mind"`); the tools program
+holds 110 executive profiles and 299 execution delegations. Transcript: [docs/demo-metaplex-agent-registry.md](docs/demo-metaplex-agent-registry.md)
+(`npm run demo:metaplex-agent` regenerates it). All four mpl-agent IDLs are in the test set.
+
 ## 60-second quickstart
 
 ```sh
@@ -115,22 +134,23 @@ Env of the generated server: `SOLANA_RPC_URL` (default devnet), `PROGRAM_ADDRESS
 
 ## Tests
 
-`npm test`: 48 tests on **13 real public IDLs**. CI (GitHub Actions) runs the offline ones on Node 20, 22 and 24 on
+`npm test`: 55 tests on **17 real public IDLs**. CI (GitHub Actions) runs the offline ones on Node 20, 22 and 24 on
 every push, and the e2e job on a local `solana-test-validator` on every push and nightly.
 
 | IDL | Format | Source |
 |---|---|---|
 | System, SPL Token (+ Associated Token), Token-2022, Stake, Address Lookup Table, Compute Budget, Memo | Codama | `solana-program/*` |
-| Metaplex Core, Metaplex Token Metadata | Shank | `metaplex-foundation/*` |
+| Metaplex Core, Metaplex Token Metadata, Metaplex Agent Registry (identity, reputation, tools, validation) | Shank | `metaplex-foundation/*` |
 | Meteora DLMM, Raydium CLMM, Raydium CPMM | Anchor 0.30 | `MeteoraAg`, `raydium-io/raydium-idl` |
 | Squads v4 | Anchor legacy | `Squads-Protocol/v4` |
 
-- **Offline (40):** a server is rendered for each of the 13 IDLs (tool names, schemas, counts, events); generated
+- **Offline (47):** a server is rendered for each of the 17 IDLs (tool names, schemas, counts, events); generated
   single- and multi-program projects type-check; `codama-mcp serve` answers over stdio; registry metadata matches the package; instruction encoding, PDA and ATA resolution, Anchor discriminators,
   decode round-trips, merged IDLs, compute budget, multi-instruction transactions checked byte by byte against a stub RPC.
   **Conditional defaults** on Metaplex Token Metadata with the `conditionalValueNode`s of Metaplex's own Codama config
   (pNFT → edition + token-record PDAs, rules program when rules are given, resolver-based ones reported), **PDA bumps**
-  as argument defaults (Address Lookup Table). **`get_transaction` on two real mainnet transactions** (raw RPC answers
+  as argument defaults (Address Lookup Table). Shank **`fixedSizeOption`** (mpl-agent identity's `agentToken`, zero and
+  non-zero sentinels) and Shank **`key` discriminators** (a real mainnet Core asset with plugins identified and decoded). **`get_transaction` on two real mainnet transactions** (raw RPC answers
   in `test/fixtures/tx/`, checkable on any explorer): a Raydium CPMM swap (SwapEvent from logs agrees with the token
   balance changes) and a Jupiter route with v0 lookup tables through Meteora DLMM (swap decoded inside Jupiter's CPI,
   `emit_cpi!` events) and Raydium CPMM on a Token-2022 transfer-fee mint.

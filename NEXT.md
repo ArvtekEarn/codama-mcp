@@ -24,6 +24,9 @@ added the trusted publisher on npmjs.com; the same tag then lists it in the MCP 
 - `codama-mcp serve <idl…>` (no generated project); `server.json` + `mcpName`; publish.yml `registry` job.
 - 48 tests (40 offline, 8 e2e on the validator), incl. two real mainnet transactions and Token-2022 transfer-fee + ALT flows.
 
+Also in 0.3.0 (10 Dec, later): Shank `fixedSizeOption` → `zeroableOptionTypeNode`, Shank `key` discriminators, the 4
+Metaplex Agent Registry IDLs (17 real IDLs, 55 tests), `docs/demo-metaplex-agent-registry.md` (real mainnet run).
+
 **Release + MCP registry, exact steps** (registry login is GitHub OIDC from the ArvtekEarn org workflow, like
 bol-seller-mcp: no personal account needed for the registry itself):
 1. Owner, once: npmjs.com → codama-mcp → Settings → Trusted publisher → GitHub Actions: `ArvtekEarn` / `codama-mcp` /

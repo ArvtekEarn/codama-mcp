@@ -17,9 +17,19 @@
 - Token-2022 accounts with extensions (longer than the base size) identified by their AccountType byte.
 - **`codama-mcp serve <idl…>`**: run the MCP server over stdio straight from IDL files or URLs, no generated project.
   `server.json` + `mcpName` for the official MCP registry; the publish workflow lists each release there (GitHub OIDC).
+- **Shank `fixedSizeOption`** (an option stored in the inner type's size, None = a sentinel such as 32 zero bytes)
+  mapped to Codama's `zeroableOptionTypeNode` with the sentinel as zero value: the Metaplex Agent Registry identity IDL
+  (`mpl-agent`), which failed with "Unrecognized Anchor IDL type", now generates a server.
+- **Shank `key` discriminators**: accounts whose first field is the `key` enum (Metaplex convention) are identified and
+  filtered by it, so variable-size accounts (a Core asset with plugins, a Token Metadata metadata account) are decoded by
+  `fetch_account` without `accountType`, and `find_accounts` filters them on chain.
+- **Metaplex Agent Registry demo**: `docs/demo-metaplex-agent-registry.md`, a real read-only mainnet run of
+  `codama-mcp serve` on the mpl-agent IDL URLs (`npm run demo:metaplex-agent`).
 - Tests: 48 (40 offline, 8 e2e on `solana-test-validator`) on **13 real IDLs** (added Metaplex Core, Metaplex Token
   Metadata, Raydium CPMM, Raydium CLMM, Stake, Address Lookup Table, Compute Budget, Memo), two real mainnet
   transactions as fixtures, and new e2e flows: Token-2022 transfer fee, Address Lookup Table create + extend.
+  Then 55 (47 offline): the 4 Metaplex Agent Registry IDLs (17 real IDLs), `fixedSizeOption` round trips (zero and
+  non-zero sentinel), a real mainnet Core asset identified by its `key`.
 
 ## 0.2.0 — 9 Dec 2026
 

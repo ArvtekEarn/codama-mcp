@@ -1,0 +1,1061 @@
+{
+  "version": "0.1.0",
+  "name": "mpl_agent_tools_program",
+  "instructions": [
+    {
+      "name": "RegisterExecutiveV1",
+      "accounts": [
+        {
+          "name": "executiveProfile",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "The executive profile"
+          ]
+        },
+        {
+          "name": "payer",
+          "isMut": true,
+          "isSigner": true,
+          "docs": [
+            "The payer for additional rent"
+          ]
+        },
+        {
+          "name": "authority",
+          "isMut": false,
+          "isSigner": true,
+          "isOptional": true,
+          "docs": [
+            "Authority the executive signs with when executing agent actions"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The system program"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "registerExecutiveV1Args",
+          "type": {
+            "defined": "RegisterExecutiveV1Args"
+          }
+        }
+      ],
+      "discriminant": {
+        "type": "u8",
+        "value": 0
+      }
+    },
+    {
+      "name": "DelegateExecutionV1",
+      "accounts": [
+        {
+          "name": "executiveProfile",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The executive profile"
+          ]
+        },
+        {
+          "name": "agentAsset",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The agent asset"
+          ]
+        },
+        {
+          "name": "agentIdentity",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The agent identity"
+          ]
+        },
+        {
+          "name": "executionDelegateRecord",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "The execution delegate record"
+          ]
+        },
+        {
+          "name": "payer",
+          "isMut": true,
+          "isSigner": true,
+          "docs": [
+            "The payer for additional rent"
+          ]
+        },
+        {
+          "name": "authority",
+          "isMut": false,
+          "isSigner": true,
+          "isOptional": true,
+          "docs": [
+            "Authority the executive signs with when executing agent actions"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The system program"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "delegateExecutionV1Args",
+          "type": {
+            "defined": "DelegateExecutionV1Args"
+          }
+        }
+      ],
+      "discriminant": {
+        "type": "u8",
+        "value": 1
+      }
+    },
+    {
+      "name": "RevokeExecutionV1",
+      "accounts": [
+        {
+          "name": "executionDelegateRecord",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "The execution delegate record to close"
+          ]
+        },
+        {
+          "name": "agentAsset",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The agent asset"
+          ]
+        },
+        {
+          "name": "destination",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "The destination for the refunded rent"
+          ]
+        },
+        {
+          "name": "payer",
+          "isMut": true,
+          "isSigner": true,
+          "docs": [
+            "The payer"
+          ]
+        },
+        {
+          "name": "authority",
+          "isMut": false,
+          "isSigner": true,
+          "isOptional": true,
+          "docs": [
+            "Authority — must be asset owner or executive authority"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The system program"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "revokeExecutionV1Args",
+          "type": {
+            "defined": "RevokeExecutionV1Args"
+          }
+        }
+      ],
+      "discriminant": {
+        "type": "u8",
+        "value": 2
+      }
+    },
+    {
+      "name": "MintWorkReceiptV1",
+      "accounts": [
+        {
+          "name": "payer",
+          "isMut": true,
+          "isSigner": true,
+          "docs": [
+            "Pays for the cNFT mint"
+          ]
+        },
+        {
+          "name": "executiveAuthority",
+          "isMut": false,
+          "isSigner": true,
+          "docs": [
+            "Executive's signing key (must match `authority` on the execution delegate record)"
+          ]
+        },
+        {
+          "name": "executionDelegateRecord",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The delegate record proving the executive can act for this agent"
+          ]
+        },
+        {
+          "name": "agentAsset",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The Core asset representing the agent"
+          ]
+        },
+        {
+          "name": "client",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The client receiving the receipt (leaf owner + 0-share creator)"
+          ]
+        },
+        {
+          "name": "authority",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "Receipts authority PDA at [\"receipts_authority\"] — signs CPI via invoke_signed"
+          ]
+        },
+        {
+          "name": "treeConfig",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Bubblegum tree config PDA for the receipts tree"
+          ]
+        },
+        {
+          "name": "merkleTree",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Receipts merkle tree at PDA [\"receipts_tree\", tree_index_le]"
+          ]
+        },
+        {
+          "name": "coreCollection",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Canonical receipts collection PDA at [\"receipts_collection\"]"
+          ]
+        },
+        {
+          "name": "mplCoreCpiSigner",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "Bubblegum's mpl-core CPI signer PDA"
+          ]
+        },
+        {
+          "name": "logWrapper",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "MPL Noop / log wrapper program"
+          ]
+        },
+        {
+          "name": "compressionProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "MPL Account Compression program"
+          ]
+        },
+        {
+          "name": "mplCoreProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The MPL Core program"
+          ]
+        },
+        {
+          "name": "bubblegumProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The MPL Bubblegum program"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The system program"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "mintWorkReceiptV1Args",
+          "type": {
+            "defined": "MintWorkReceiptV1Args"
+          }
+        }
+      ],
+      "discriminant": {
+        "type": "u8",
+        "value": 3
+      }
+    },
+    {
+      "name": "CreateReceiptsCollectionV1",
+      "accounts": [
+        {
+          "name": "payer",
+          "isMut": true,
+          "isSigner": true,
+          "docs": [
+            "Funds the collection's rent"
+          ]
+        },
+        {
+          "name": "collection",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Receipts collection PDA at [\"receipts_collection\"]"
+          ]
+        },
+        {
+          "name": "authority",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "Receipts authority PDA at [\"receipts_authority\"] — becomes the collection's update_authority"
+          ]
+        },
+        {
+          "name": "mplCoreProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The MPL Core program"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The system program"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "createReceiptsCollectionV1Args",
+          "type": {
+            "defined": "CreateReceiptsCollectionV1Args"
+          }
+        }
+      ],
+      "discriminant": {
+        "type": "u8",
+        "value": 4
+      }
+    },
+    {
+      "name": "RegisterReceiptsTreeV1",
+      "accounts": [
+        {
+          "name": "payer",
+          "isMut": true,
+          "isSigner": true,
+          "docs": [
+            "Funds the tree rent"
+          ]
+        },
+        {
+          "name": "authority",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "Receipts authority PDA at [\"receipts_authority\"] — set as tree_creator"
+          ]
+        },
+        {
+          "name": "merkleTree",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Receipts merkle tree PDA at [\"receipts_tree\", tree_index_le]"
+          ]
+        },
+        {
+          "name": "treeConfig",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Bubblegum tree config PDA (derived from merkle_tree)"
+          ]
+        },
+        {
+          "name": "logWrapper",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "MPL Noop / log wrapper program"
+          ]
+        },
+        {
+          "name": "compressionProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "MPL Account Compression program"
+          ]
+        },
+        {
+          "name": "bubblegumProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The MPL Bubblegum program"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The system program"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "registerReceiptsTreeV1Args",
+          "type": {
+            "defined": "RegisterReceiptsTreeV1Args"
+          }
+        }
+      ],
+      "discriminant": {
+        "type": "u8",
+        "value": 5
+      }
+    },
+    {
+      "name": "CloseWorkReceiptV1",
+      "accounts": [
+        {
+          "name": "payer",
+          "isMut": true,
+          "isSigner": true,
+          "docs": [
+            "Pays for the tx"
+          ]
+        },
+        {
+          "name": "leafOwner",
+          "isMut": false,
+          "isSigner": true,
+          "docs": [
+            "The wallet that owns the receipt being closed"
+          ]
+        },
+        {
+          "name": "authority",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "Receipts authority PDA at [\"receipts_authority\"] — signs the BurnV2 CPI via invoke_signed"
+          ]
+        },
+        {
+          "name": "treeConfig",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Bubblegum tree config PDA for the receipts tree"
+          ]
+        },
+        {
+          "name": "merkleTree",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Receipts merkle tree at PDA [\"receipts_tree\", tree_index_le]"
+          ]
+        },
+        {
+          "name": "coreCollection",
+          "isMut": true,
+          "isSigner": false,
+          "docs": [
+            "Canonical receipts collection PDA at [\"receipts_collection\"]"
+          ]
+        },
+        {
+          "name": "mplCoreCpiSigner",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "Bubblegum's mpl-core CPI signer PDA"
+          ]
+        },
+        {
+          "name": "logWrapper",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "MPL Noop / log wrapper program"
+          ]
+        },
+        {
+          "name": "compressionProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "MPL Account Compression program"
+          ]
+        },
+        {
+          "name": "mplCoreProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The MPL Core program"
+          ]
+        },
+        {
+          "name": "bubblegumProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The MPL Bubblegum program"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "isMut": false,
+          "isSigner": false,
+          "docs": [
+            "The system program"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "closeWorkReceiptV1Args",
+          "type": {
+            "defined": "CloseWorkReceiptV1Args"
+          }
+        }
+      ],
+      "discriminant": {
+        "type": "u8",
+        "value": 6
+      }
+    }
+  ],
+  "accounts": [
+    {
+      "name": "ExecutionDelegateRecordV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "key",
+            "type": {
+              "defined": "Key"
+            },
+            "attrs": [
+              "idl-type"
+            ]
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "padding",
+            "type": {
+              "array": [
+                "u8",
+                6
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          },
+          {
+            "name": "executiveProfile",
+            "type": "publicKey"
+          },
+          {
+            "name": "authority",
+            "type": "publicKey"
+          },
+          {
+            "name": "agentAsset",
+            "type": "publicKey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ExecutiveProfileV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "key",
+            "type": {
+              "defined": "Key"
+            },
+            "attrs": [
+              "idl-type"
+            ]
+          },
+          {
+            "name": "padding",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          },
+          {
+            "name": "authority",
+            "type": "publicKey"
+          }
+        ]
+      }
+    }
+  ],
+  "types": [
+    {
+      "name": "CloseWorkReceiptV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pad",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          },
+          {
+            "name": "treeIndex",
+            "type": "u64"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "dataHash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "creatorHash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "assetDataHash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "flags",
+            "type": "u8"
+          },
+          {
+            "name": "pad2",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          },
+          {
+            "name": "nonce",
+            "type": "u64"
+          },
+          {
+            "name": "index",
+            "type": "u32"
+          },
+          {
+            "name": "pad3",
+            "type": {
+              "array": [
+                "u8",
+                4
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateReceiptsCollectionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "padding",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "DelegateExecutionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "padding",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "MintWorkReceiptV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pad",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          },
+          {
+            "name": "treeIndex",
+            "type": "u64"
+          },
+          {
+            "name": "receiptUri",
+            "type": "string",
+            "attrs": [
+              "idl-type"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegisterExecutiveV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "padding",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegisterReceiptsTreeV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pad",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          },
+          {
+            "name": "treeIndex",
+            "type": "u64"
+          },
+          {
+            "name": "maxDepth",
+            "type": "u32"
+          },
+          {
+            "name": "maxBufferSize",
+            "type": "u32"
+          },
+          {
+            "name": "canopyDepth",
+            "type": "u32"
+          },
+          {
+            "name": "pad2",
+            "type": {
+              "array": [
+                "u8",
+                4
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "RevokeExecutionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "padding",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            },
+            "attrs": [
+              "padding"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Key",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Uninitialized"
+          },
+          {
+            "name": "ExecutiveProfileV1"
+          },
+          {
+            "name": "ExecutionDelegateRecordV1"
+          }
+        ]
+      }
+    }
+  ],
+  "errors": [
+    {
+      "code": 0,
+      "name": "InvalidSystemProgram",
+      "msg": "Invalid System Program"
+    },
+    {
+      "code": 1,
+      "name": "InvalidInstructionData",
+      "msg": "Invalid instruction data"
+    },
+    {
+      "code": 2,
+      "name": "InvalidAccountData",
+      "msg": "Invalid account data"
+    },
+    {
+      "code": 3,
+      "name": "InvalidMplCoreProgram",
+      "msg": "Invalid MPL Core Program"
+    },
+    {
+      "code": 4,
+      "name": "InvalidCoreAsset",
+      "msg": "Invalid Core Asset"
+    },
+    {
+      "code": 5,
+      "name": "ExecutiveProfileMustBeUninitialized",
+      "msg": "Executive Profile must be uninitialized"
+    },
+    {
+      "code": 6,
+      "name": "InvalidExecutionDelegateRecordDerivation",
+      "msg": "Invalid Execution Delegate Record Derivation"
+    },
+    {
+      "code": 7,
+      "name": "ExecutionDelegateRecordMustBeUninitialized",
+      "msg": "Execution Delegate Record must be uninitialized"
+    },
+    {
+      "code": 8,
+      "name": "InvalidAgentIdentity",
+      "msg": "Invalid Agent Identity"
+    },
+    {
+      "code": 9,
+      "name": "AgentIdentityNotRegistered",
+      "msg": "Agent Identity not registered"
+    },
+    {
+      "code": 10,
+      "name": "AssetOwnerMustBeTheOneToDelegateExecution",
+      "msg": "Asset owner must be the one to delegate execution"
+    },
+    {
+      "code": 11,
+      "name": "InvalidExecutiveProfileDerivation",
+      "msg": "Invalid Executive Profile Derivation"
+    },
+    {
+      "code": 12,
+      "name": "ExecutionDelegateRecordMustBeInitialized",
+      "msg": "Execution Delegate Record must be initialized"
+    },
+    {
+      "code": 13,
+      "name": "UnauthorizedRevoke",
+      "msg": "Authority must be asset owner or executive to revoke"
+    },
+    {
+      "code": 14,
+      "name": "ExecutiveProfileMustBeInitialized",
+      "msg": "Executive Profile must be initialized"
+    },
+    {
+      "code": 15,
+      "name": "InvalidBubblegumProgram",
+      "msg": "Invalid Bubblegum Program"
+    },
+    {
+      "code": 16,
+      "name": "ExecutiveAuthorityMismatch",
+      "msg": "Executive authority does not match the delegate record's authority"
+    },
+    {
+      "code": 17,
+      "name": "ReceiptUriInvalid",
+      "msg": "Receipt URI must be non-empty and within size limits"
+    },
+    {
+      "code": 18,
+      "name": "InvalidReceiptsCollection",
+      "msg": "Supplied collection is not the canonical receipts collection PDA"
+    },
+    {
+      "code": 19,
+      "name": "InvalidReceiptsAuthority",
+      "msg": "Supplied authority is not the canonical receipts authority PDA"
+    },
+    {
+      "code": 20,
+      "name": "ReceiptsCollectionAlreadyInitialized",
+      "msg": "Receipts collection already exists"
+    },
+    {
+      "code": 21,
+      "name": "InvalidReceiptsTreeDerivation",
+      "msg": "Invalid receipts tree PDA derivation"
+    },
+    {
+      "code": 22,
+      "name": "InvalidCompressionProgram",
+      "msg": "Invalid MPL Account Compression Program"
+    }
+  ],
+  "metadata": {
+    "origin": "shank",
+    "address": "TLREGni9ZEyGC3vnPZtqUh95xQ8oPqJSvNjvB7FGK8S",
+    "binaryVersion": "0.4.8",
+    "libVersion": "0.4.8"
+  }
+}
