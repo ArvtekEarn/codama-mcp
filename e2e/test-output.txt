@@ -10,49 +10,49 @@ TAP version 13
 # Subtest: system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it
 ok 1 - system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it
   ---
-  duration_ms: 13817.874967
+  duration_ms: 12774.525635
   type: 'test'
   ...
 # Subtest: priority fee + CU limit from simulation on a real validator
 ok 2 - priority fee + CU limit from simulation on a real validator
   ---
-  duration_ms: 20.356871
+  duration_ms: 29.53397
   type: 'test'
   ...
 # Subtest: multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction
 ok 3 - multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction
   ---
-  duration_ms: 540.647714
+  duration_ms: 575.708337
   type: 'test'
   ...
 # Subtest: token: fetch and decode the USDC mint (mainnet copy loaded in the validator)
 ok 4 - token: fetch and decode the USDC mint (mainnet copy loaded in the validator)
   ---
-  duration_ms: 2.250244
+  duration_ms: 4.372467
   type: 'test'
   ...
 # Subtest: anchor (Meteora DLMM): find + filter + decode lbPair accounts
 ok 5 - anchor (Meteora DLMM): find + filter + decode lbPair accounts
   ---
-  duration_ms: 123.01007
+  duration_ms: 154.026951
   type: 'test'
   ...
 # Subtest: errors come back as MCP tool errors, not crashes
 ok 6 - errors come back as MCP tool errors, not crashes
   ---
-  duration_ms: 2.074098
+  duration_ms: 2.692783
   type: 'test'
   ...
 # Subtest: Token-2022 extension flow: transfer-fee mint, mint to an ATA, transferCheckedWithFee; then get_transaction decodes it
 ok 7 - Token-2022 extension flow: transfer-fee mint, mint to an ATA, transferCheckedWithFee; then get_transaction decodes it
   ---
-  duration_ms: 1217.324647
+  duration_ms: 1319.325607
   type: 'test'
   ...
 # Subtest: Address Lookup Table: create (PDA + bump defaults) and extend a table, decode it, and read the creation back with get_transaction
 ok 8 - Address Lookup Table: create (PDA + bump defaults) and extend a table, decode it, and read the creation back with get_transaction
   ---
-  duration_ms: 1045.89312
+  duration_ms: 1058.168477
   type: 'test'
   ...
 1..8
@@ -63,4 +63,4 @@ ok 8 - Address Lookup Table: create (PDA + bump defaults) and extend a table, de
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 17447.111422
+# duration_ms 16816.445394
