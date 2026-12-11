@@ -10,17 +10,17 @@ TAP version 13
 # Subtest: conditionalValueNode: Token Metadata transfer of a programmable NFT gets edition + token record PDAs
 ok 1 - conditionalValueNode: Token Metadata transfer of a programmable NFT gets edition + token record PDAs
   ---
-  duration_ms: 614.385708
+  duration_ms: 579.499066
   ...
 # Subtest: conditionalValueNode: a plain NFT leaves the pNFT accounts out (program-id placeholders); an account condition picks the rules program
 ok 2 - conditionalValueNode: a plain NFT leaves the pNFT accounts out (program-id placeholders); an account condition picks the rules program
   ---
-  duration_ms: 526.329278
+  duration_ms: 395.971363
   ...
 # Subtest: conditionalValueNode on a client resolver: the account is left out with a warning, or used when given
 ok 3 - conditionalValueNode on a client resolver: the account is left out with a warning, or used when given
   ---
-  duration_ms: 400.553368
+  duration_ms: 251.583234
   ...
 # PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
 # PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
@@ -33,263 +33,263 @@ ok 3 - conditionalValueNode on a client resolver: the account is left out with a
 # Subtest: accountBumpValueNode: Address Lookup Table createLookupTable derives the table PDA and passes its bump
 ok 4 - accountBumpValueNode: Address Lookup Table createLookupTable derives the table PDA and passes its bump
   ---
-  duration_ms: 16.568215
+  duration_ms: 11.589716
   ...
 # Subtest: get_transaction: a Raydium CPMM swap (mainnet) decodes instructions, inner transfers, the SwapEvent and balance changes
 ok 5 - get_transaction: a Raydium CPMM swap (mainnet) decodes instructions, inner transfers, the SwapEvent and balance changes
   ---
-  duration_ms: 683.242987
+  duration_ms: 625.955094
   ...
 # Subtest: get_transaction: a Jupiter route (v0 + lookup tables) through Meteora DLMM and Raydium CPMM: inner swaps and event CPIs
 ok 6 - get_transaction: a Jupiter route (v0 + lookup tables) through Meteora DLMM and Raydium CPMM: inner swaps and event CPIs
   ---
-  duration_ms: 818.262005
+  duration_ms: 614.126365
   ...
 # Subtest: events: Anchor "Program data:" logs are attributed to the program on top of the invoke stack
 ok 7 - events: Anchor "Program data:" logs are attributed to the program on top of the invoke stack
   ---
-  duration_ms: 438.159879
+  duration_ms: 322.34844
   ...
 # Subtest: get_transaction: not found, and a failed transaction mapped to the IDL error
 ok 8 - get_transaction: not found, and a failed transaction mapped to the IDL error
   ---
-  duration_ms: 893.679464
+  duration_ms: 700.287278
   ...
 # Subtest: get_transaction falls back to maxSupportedTransactionVersion 0 for nodes that reject 1
 ok 9 - get_transaction falls back to maxSupportedTransactionVersion 0 for nodes that reject 1
   ---
-  duration_ms: 387.472878
+  duration_ms: 304.198507
   ...
 # Subtest: build_transaction: events emitted during simulation are decoded next to the logs
 ok 10 - build_transaction: events emitted during simulation are decoded next to the logs
   ---
-  duration_ms: 309.669057
+  duration_ms: 262.736966
   ...
 # Subtest: system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it
 ok 11 - system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it # SKIP
   ---
-  duration_ms: 1.050582
+  duration_ms: 0.862794
   ...
 # Subtest: priority fee + CU limit from simulation on a real validator
 ok 12 - priority fee + CU limit from simulation on a real validator # SKIP
   ---
-  duration_ms: 0.200435
+  duration_ms: 0.171023
   ...
 # Subtest: multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction
 ok 13 - multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction # SKIP
   ---
-  duration_ms: 0.179589
+  duration_ms: 0.164873
   ...
 # Subtest: token: fetch and decode the USDC mint (mainnet copy loaded in the validator)
 ok 14 - token: fetch and decode the USDC mint (mainnet copy loaded in the validator) # SKIP
   ---
-  duration_ms: 0.244849
+  duration_ms: 0.267776
   ...
 # Subtest: anchor (Meteora DLMM): find + filter + decode lbPair accounts
 ok 15 - anchor (Meteora DLMM): find + filter + decode lbPair accounts # SKIP
   ---
-  duration_ms: 0.153168
+  duration_ms: 0.165575
   ...
 # Subtest: errors come back as MCP tool errors, not crashes
 ok 16 - errors come back as MCP tool errors, not crashes # SKIP
   ---
-  duration_ms: 0.143325
+  duration_ms: 0.157763
   ...
 # Subtest: Token-2022 extension flow: transfer-fee mint, mint to an ATA, transferCheckedWithFee; then get_transaction decodes it
 ok 17 - Token-2022 extension flow: transfer-fee mint, mint to an ATA, transferCheckedWithFee; then get_transaction decodes it # SKIP
   ---
-  duration_ms: 0.111779
+  duration_ms: 0.145264
   ...
 # Subtest: Address Lookup Table: create (PDA + bump defaults) and extend a table, decode it, and read the creation back with get_transaction
 ok 18 - Address Lookup Table: create (PDA + bump defaults) and extend a table, decode it, and read the creation back with get_transaction # SKIP
   ---
-  duration_ms: 0.129432
+  duration_ms: 0.181237
   ...
 # Subtest: multi-program: the SPL Token IDL gives one server for Token + Associated Token
 ok 19 - multi-program: the SPL Token IDL gives one server for Token + Associated Token
   ---
-  duration_ms: 19.825938
+  duration_ms: 6.356687
   ...
 # Subtest: multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server
 ok 20 - multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server
   ---
-  duration_ms: 734.743935
+  duration_ms: 472.533644
   ...
 # Subtest: multi-program: generated multi-program server type-checks
 ok 21 - multi-program: generated multi-program server type-checks
   ---
-  duration_ms: 1504.115699
+  duration_ms: 1120.448367
   ...
 # Subtest: runtime picks the program by account owner and by account type
 ok 22 - runtime picks the program by account owner and by account type
   ---
-  duration_ms: 38.961519
+  duration_ms: 21.601374
   ...
 # Subtest: compute budget instruction encoding
 ok 23 - compute budget instruction encoding
   ---
-  duration_ms: 1.775622
+  duration_ms: 0.397266
   ...
 # Subtest: multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation
 ok 24 - multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation
   ---
-  duration_ms: 54.303737
+  duration_ms: 28.278053
   ...
 # Subtest: priority fee "auto" uses the 75th percentile of recent fees on the writable accounts
 ok 25 - priority fee "auto" uses the 75th percentile of recent fees on the writable accounts
   ---
-  duration_ms: 6.516408
+  duration_ms: 3.380327
   ...
 # Subtest: no compute budget asked: no compute budget instruction; errors name the failing instruction
 ok 26 - no compute budget asked: no compute budget instruction; errors name the failing instruction
   ---
-  duration_ms: 19.228944
+  duration_ms: 14.753223
   ...
 # PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
 # Subtest: renders a server for system
 ok 27 - renders a server for system
   ---
-  duration_ms: 10.686335
+  duration_ms: 5.015889
   ...
 # Subtest: renders a server for token
 ok 28 - renders a server for token
   ---
-  duration_ms: 12.212606
+  duration_ms: 5.520523
   ...
 # Subtest: renders a server for token-2022
 ok 29 - renders a server for token-2022
   ---
-  duration_ms: 24.687022
+  duration_ms: 23.479896
   ...
 # Subtest: renders a server for anchor-dlmm
 ok 30 - renders a server for anchor-dlmm
   ---
-  duration_ms: 477.622537
+  duration_ms: 415.695838
   ...
 # Subtest: renders a server for anchor-squads-v4
 ok 31 - renders a server for anchor-squads-v4
   ---
-  duration_ms: 105.254194
+  duration_ms: 110.003162
   ...
 # Subtest: renders a server for shank-mpl-core
 ok 32 - renders a server for shank-mpl-core
   ---
-  duration_ms: 169.58249
+  duration_ms: 177.453043
   ...
 # Subtest: renders a server for shank-mpl-token-metadata
 ok 33 - renders a server for shank-mpl-token-metadata
   ---
-  duration_ms: 182.579695
+  duration_ms: 179.835368
   ...
 # Subtest: renders a server for anchor-raydium-cpmm
 ok 34 - renders a server for anchor-raydium-cpmm
   ---
-  duration_ms: 73.913028
+  duration_ms: 44.780616
   ...
 # Subtest: renders a server for anchor-raydium-clmm
 ok 35 - renders a server for anchor-raydium-clmm
   ---
-  duration_ms: 122.335499
+  duration_ms: 117.812657
   ...
 # Subtest: renders a server for stake
 ok 36 - renders a server for stake
   ---
-  duration_ms: 2.90509
+  duration_ms: 3.109637
   ...
 # Subtest: renders a server for address-lookup-table
 ok 37 - renders a server for address-lookup-table
   ---
-  duration_ms: 1.361412
+  duration_ms: 1.077399
   ...
 # Subtest: renders a server for compute-budget
 ok 38 - renders a server for compute-budget
   ---
-  duration_ms: 1.141843
+  duration_ms: 0.849704
   ...
 # Subtest: renders a server for memo
 ok 39 - renders a server for memo
   ---
-  duration_ms: 2.141476
+  duration_ms: 0.559125
   ...
 # Subtest: renders a server for shank-mpl-agent-identity
 ok 40 - renders a server for shank-mpl-agent-identity
   ---
-  duration_ms: 27.408445
+  duration_ms: 23.355963
   ...
 # Subtest: renders a server for shank-mpl-agent-reputation
 ok 41 - renders a server for shank-mpl-agent-reputation
   ---
-  duration_ms: 21.201986
+  duration_ms: 18.470516
   ...
 # Subtest: renders a server for shank-mpl-agent-tools
 ok 42 - renders a server for shank-mpl-agent-tools
   ---
-  duration_ms: 32.500775
+  duration_ms: 44.585834
   ...
 # Subtest: renders a server for shank-mpl-agent-validation
 ok 43 - renders a server for shank-mpl-agent-validation
   ---
-  duration_ms: 15.888216
+  duration_ms: 13.463871
   ...
 # Subtest: --no-instruction-tools keeps only the generic tools
 ok 44 - --no-instruction-tools keeps only the generic tools
   ---
-  duration_ms: 1.174444
+  duration_ms: 0.784327
   ...
 # Subtest: instruction schema: transferSol
 ok 45 - instruction schema: transferSol
   ---
-  duration_ms: 0.793263
+  duration_ms: 0.533817
   ...
 # Subtest: JSON schema of option/enum/struct
 ok 46 - JSON schema of option/enum/struct
   ---
-  duration_ms: 0.311175
+  duration_ms: 0.18949
   ...
 # Subtest: renderVisitor writes a project that type-checks
 ok 47 - renderVisitor writes a project that type-checks
   ---
-  duration_ms: 856.13589
+  duration_ms: 702.20387
   ...
 # Subtest: runtime encodes system transferSol data
 ok 48 - runtime encodes system transferSol data
   ---
-  duration_ms: 10.00885
+  duration_ms: 5.723393
   ...
 # Subtest: runtime resolves defaults: identity, publicKey, and an ATA PDA
 ok 49 - runtime resolves defaults: identity, publicKey, and an ATA PDA
   ---
-  duration_ms: 35.574807
+  duration_ms: 25.218861
   ...
 # Subtest: runtime: Anchor discriminator filter and decode round trip
 ok 50 - runtime: Anchor discriminator filter and decode round trip
   ---
-  duration_ms: 261.329583
+  duration_ms: 203.65946
   ...
 # Subtest: Shank fixedSizeOption → zeroableOptionTypeNode (mpl-agent identity): sizes, schema, round trip, where filter
 ok 51 - Shank fixedSizeOption → zeroableOptionTypeNode (mpl-agent identity): sizes, schema, round trip, where filter
   ---
-  duration_ms: 43.475129
+  duration_ms: 30.245455
   ...
 # Subtest: Shank `key` discriminators: a real mainnet Metaplex Core asset (with plugins) is identified and decoded
 ok 52 - Shank `key` discriminators: a real mainnet Metaplex Core asset (with plugins) is identified and decoded
   ---
-  duration_ms: 359.245308
+  duration_ms: 269.917594
   ...
 # Subtest: Shank fixedSizeOption with a non-zero sentinel (u64::MAX = None)
 ok 53 - Shank fixedSizeOption with a non-zero sentinel (u64::MAX = None)
   ---
-  duration_ms: 11.073765
+  duration_ms: 7.640451
   ...
 # Subtest: codama-mcp serve: an MCP server straight from IDL files (no generated project), over stdio with the MCP SDK client
 ok 54 - codama-mcp serve: an MCP server straight from IDL files (no generated project), over stdio with the MCP SDK client
   ---
-  duration_ms: 377.857346
+  duration_ms: 302.932139
   ...
 # Subtest: MCP registry metadata: server.json matches package.json (name, version) and validates its own basics
 ok 55 - MCP registry metadata: server.json matches package.json (name, version) and validates its own basics
   ---
-  duration_ms: 0.468201
+  duration_ms: 0.337478
   ...
 1..55
 # tests 55
@@ -299,4 +299,4 @@ ok 55 - MCP registry metadata: server.json matches package.json (name, version) 
 # cancelled 0
 # skipped 8
 # todo 0
-# duration_ms 6384.615414
+# duration_ms 5097.007399
