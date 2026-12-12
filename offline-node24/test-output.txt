@@ -6,9 +6,9 @@
 > codama-mcp@0.3.0 build
 > node scripts/sync-runtime.mjs && tsc -p tsconfig.json
 
-✔ conditionalValueNode: Token Metadata transfer of a programmable NFT gets edition + token record PDAs (473.142571ms)
-✔ conditionalValueNode: a plain NFT leaves the pNFT accounts out (program-id placeholders); an account condition picks the rules program (599.214459ms)
-✔ conditionalValueNode on a client resolver: the account is left out with a warning, or used when given (327.38206ms)
+✔ conditionalValueNode: Token Metadata transfer of a programmable NFT gets edition + token record PDAs (327.013042ms)
+✔ conditionalValueNode: a plain NFT leaves the pNFT accounts out (program-id placeholders); an account condition picks the rules program (461.131399ms)
+✔ conditionalValueNode on a client resolver: the account is left out with a warning, or used when given (267.273004ms)
 PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
 PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
 PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
@@ -17,59 +17,59 @@ PDA name collision: "permission" has different seeds across instructions. Renami
 PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
 PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
 PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
-✔ accountBumpValueNode: Address Lookup Table createLookupTable derives the table PDA and passes its bump (11.020028ms)
-✔ get_transaction: a Raydium CPMM swap (mainnet) decodes instructions, inner transfers, the SwapEvent and balance changes (848.140662ms)
-✔ get_transaction: a Jupiter route (v0 + lookup tables) through Meteora DLMM and Raydium CPMM: inner swaps and event CPIs (1093.922756ms)
-✔ events: Anchor "Program data:" logs are attributed to the program on top of the invoke stack (513.187969ms)
-✔ get_transaction: not found, and a failed transaction mapped to the IDL error (966.35242ms)
-✔ get_transaction falls back to maxSupportedTransactionVersion 0 for nodes that reject 1 (391.750874ms)
-✔ build_transaction: events emitted during simulation are decoded next to the logs (318.559255ms)
-﹣ system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it (1.105668ms) # SKIP
-﹣ priority fee + CU limit from simulation on a real validator (0.230371ms) # SKIP
-﹣ multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction (0.207338ms) # SKIP
-﹣ token: fetch and decode the USDC mint (mainnet copy loaded in the validator) (0.260777ms) # SKIP
-﹣ anchor (Meteora DLMM): find + filter + decode lbPair accounts (0.224399ms) # SKIP
-﹣ errors come back as MCP tool errors, not crashes (0.204132ms) # SKIP
-﹣ Token-2022 extension flow: transfer-fee mint, mint to an ATA, transferCheckedWithFee; then get_transaction decodes it (0.259835ms) # SKIP
-﹣ Address Lookup Table: create (PDA + bump defaults) and extend a table, decode it, and read the creation back with get_transaction (0.244768ms) # SKIP
-✔ multi-program: the SPL Token IDL gives one server for Token + Associated Token (8.156713ms)
-✔ multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server (394.293492ms)
-✔ multi-program: generated multi-program server type-checks (1507.476021ms)
-✔ runtime picks the program by account owner and by account type (35.0088ms)
-✔ compute budget instruction encoding (0.660049ms)
-✔ multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation (81.530398ms)
-✔ priority fee "auto" uses the 75th percentile of recent fees on the writable accounts (7.28327ms)
-✔ no compute budget asked: no compute budget instruction; errors name the failing instruction (44.98023ms)
+✔ accountBumpValueNode: Address Lookup Table createLookupTable derives the table PDA and passes its bump (9.610127ms)
+✔ get_transaction: a Raydium CPMM swap (mainnet) decodes instructions, inner transfers, the SwapEvent and balance changes (472.773469ms)
+✔ get_transaction: a Jupiter route (v0 + lookup tables) through Meteora DLMM and Raydium CPMM: inner swaps and event CPIs (583.173852ms)
+✔ events: Anchor "Program data:" logs are attributed to the program on top of the invoke stack (264.395236ms)
+✔ get_transaction: not found, and a failed transaction mapped to the IDL error (605.74668ms)
+✔ get_transaction falls back to maxSupportedTransactionVersion 0 for nodes that reject 1 (265.480897ms)
+✔ build_transaction: events emitted during simulation are decoded next to the logs (221.814553ms)
+﹣ system + token server: list tools, build + simulate an unsigned SOL transfer, then (test-side) sign and send it (0.767466ms) # SKIP
+﹣ priority fee + CU limit from simulation on a real validator (0.186691ms) # SKIP
+﹣ multi-program + multi-instruction: create a mint, its ATA and mint tokens in one transaction (0.135318ms) # SKIP
+﹣ token: fetch and decode the USDC mint (mainnet copy loaded in the validator) (0.126626ms) # SKIP
+﹣ anchor (Meteora DLMM): find + filter + decode lbPair accounts (0.134242ms) # SKIP
+﹣ errors come back as MCP tool errors, not crashes (0.104612ms) # SKIP
+﹣ Token-2022 extension flow: transfer-fee mint, mint to an ATA, transferCheckedWithFee; then get_transaction decodes it (0.354514ms) # SKIP
+﹣ Address Lookup Table: create (PDA + bump defaults) and extend a table, decode it, and read the creation back with get_transaction (0.141225ms) # SKIP
+✔ multi-program: the SPL Token IDL gives one server for Token + Associated Token (5.102732ms)
+✔ multi-program: merging two IDLs (Meteora DLMM + SPL Token) into one server (235.332646ms)
+✔ multi-program: generated multi-program server type-checks (1090.485162ms)
+✔ runtime picks the program by account owner and by account type (22.971375ms)
+✔ compute budget instruction encoding (0.67479ms)
+✔ multi-instruction tx: create ATA (idempotent) + transferChecked, priority fee given, CU limit auto from simulation (54.59076ms)
+✔ priority fee "auto" uses the 75th percentile of recent fees on the writable accounts (5.452917ms)
+✔ no compute budget asked: no compute budget instruction; errors name the failing instruction (18.980598ms)
 PDA name collision: "permission" has different seeds across instructions. Renaming to "initializeWithPermissionPermission".
-✔ renders a server for system (9.723092ms)
-✔ renders a server for token (4.852124ms)
-✔ renders a server for token-2022 (18.030277ms)
-✔ renders a server for anchor-dlmm (399.267311ms)
-✔ renders a server for anchor-squads-v4 (130.107427ms)
-✔ renders a server for shank-mpl-core (245.932398ms)
-✔ renders a server for shank-mpl-token-metadata (298.23809ms)
-✔ renders a server for anchor-raydium-cpmm (82.337501ms)
-✔ renders a server for anchor-raydium-clmm (201.147996ms)
-✔ renders a server for stake (2.905738ms)
-✔ renders a server for address-lookup-table (1.265087ms)
-✔ renders a server for compute-budget (0.913575ms)
-✔ renders a server for memo (2.627959ms)
-✔ renders a server for shank-mpl-agent-identity (25.194239ms)
-✔ renders a server for shank-mpl-agent-reputation (20.856215ms)
-✔ renders a server for shank-mpl-agent-tools (43.931598ms)
-✔ renders a server for shank-mpl-agent-validation (13.720921ms)
-✔ --no-instruction-tools keeps only the generic tools (0.696291ms)
-✔ instruction schema: transferSol (0.53032ms)
-✔ JSON schema of option/enum/struct (0.181312ms)
-✔ renderVisitor writes a project that type-checks (1266.832395ms)
-✔ runtime encodes system transferSol data (7.223211ms)
-✔ runtime resolves defaults: identity, publicKey, and an ATA PDA (41.214847ms)
-✔ runtime: Anchor discriminator filter and decode round trip (293.448457ms)
-✔ Shank fixedSizeOption → zeroableOptionTypeNode (mpl-agent identity): sizes, schema, round trip, where filter (39.061022ms)
-✔ Shank `key` discriminators: a real mainnet Metaplex Core asset (with plugins) is identified and decoded (347.986637ms)
-✔ Shank fixedSizeOption with a non-zero sentinel (u64::MAX = None) (22.095922ms)
-✔ codama-mcp serve: an MCP server straight from IDL files (no generated project), over stdio with the MCP SDK client (466.825563ms)
-✔ MCP registry metadata: server.json matches package.json (name, version) and validates its own basics (0.56076ms)
+✔ renders a server for system (6.547211ms)
+✔ renders a server for token (5.56035ms)
+✔ renders a server for token-2022 (13.933285ms)
+✔ renders a server for anchor-dlmm (196.334779ms)
+✔ renders a server for anchor-squads-v4 (94.546193ms)
+✔ renders a server for shank-mpl-core (130.983863ms)
+✔ renders a server for shank-mpl-token-metadata (139.880141ms)
+✔ renders a server for anchor-raydium-cpmm (45.472854ms)
+✔ renders a server for anchor-raydium-clmm (115.424183ms)
+✔ renders a server for stake (2.299075ms)
+✔ renders a server for address-lookup-table (2.681575ms)
+✔ renders a server for compute-budget (0.78274ms)
+✔ renders a server for memo (0.613935ms)
+✔ renders a server for shank-mpl-agent-identity (16.446826ms)
+✔ renders a server for shank-mpl-agent-reputation (12.740549ms)
+✔ renders a server for shank-mpl-agent-tools (22.517802ms)
+✔ renders a server for shank-mpl-agent-validation (9.142613ms)
+✔ --no-instruction-tools keeps only the generic tools (0.565032ms)
+✔ instruction schema: transferSol (0.420657ms)
+✔ JSON schema of option/enum/struct (0.125824ms)
+✔ renderVisitor writes a project that type-checks (696.117772ms)
+✔ runtime encodes system transferSol data (5.316292ms)
+✔ runtime resolves defaults: identity, publicKey, and an ATA PDA (20.396763ms)
+✔ runtime: Anchor discriminator filter and decode round trip (156.195938ms)
+✔ Shank fixedSizeOption → zeroableOptionTypeNode (mpl-agent identity): sizes, schema, round trip, where filter (23.048404ms)
+✔ Shank `key` discriminators: a real mainnet Metaplex Core asset (with plugins) is identified and decoded (204.212006ms)
+✔ Shank fixedSizeOption with a non-zero sentinel (u64::MAX = None) (8.25422ms)
+✔ codama-mcp serve: an MCP server straight from IDL files (no generated project), over stdio with the MCP SDK client (285.939029ms)
+✔ MCP registry metadata: server.json matches package.json (name, version) and validates its own basics (0.444538ms)
 ℹ tests 55
 ℹ suites 0
 ℹ pass 47
@@ -77,4 +77,4 @@ PDA name collision: "permission" has different seeds across instructions. Renami
 ℹ cancelled 0
 ℹ skipped 8
 ℹ todo 0
-ℹ duration_ms 6429.497384
+ℹ duration_ms 4222.831745
