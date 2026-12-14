@@ -1,0 +1,20 @@
+name: mcp-registry
+# Re-lists the current npm version in the official MCP registry without republishing to npm
+# (for when the registry job of publish.yml failed, e.g. npm held the version in staging).
+# Trigger: push the commit to the `mcp-registry` branch, or run it by hand.
+on:
+  push:
+    branches: [mcp-registry]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install mcp-publisher
+        run: curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
